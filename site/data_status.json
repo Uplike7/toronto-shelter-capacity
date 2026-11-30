@@ -1,15 +1,19 @@
 {
-  "build_commit": "e5d9af69bd3f46a95312147fa188018f69ad21c2",
+  "build_commit": "ae33fd055af823beb4139b23ade576984c16d40e",
   "metrics_schema": 2,
   "historical_nights_at_least_99": 317,
   "latest_30_bed_pct": 95.09,
   "latest_30_room_pct": 99.12,
   "latest_night_in_data": "2026-11-29",
-  "data_refreshed_et": "2026-11-30T12:43:40.819247-05:00",
+  "data_refreshed_et": "2026-11-30T13:07:07.198591-05:00",
   "lag_days": 1,
   "rows_total": 144897,
   "deep_2024_2025_overall_pct": 98.68,
   "latest_30_overall_pct": 96.42,
+  "latest_night_occupied_units": 5598,
+  "latest_night_capacity_units": 5858,
+  "latest_night_spare_units": 260,
+  "latest_night_pct": 95.56,
   "current_year": 2026,
   "current_year_overall_pct": 97.2
 }
