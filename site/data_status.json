@@ -1,11 +1,11 @@
 {
-  "build_commit": "ae33fd055af823beb4139b23ade576984c16d40e",
+  "build_commit": "0c8e2a094120ba55bb296065ab7d0ba2668c8799",
   "metrics_schema": 2,
   "historical_nights_at_least_99": 317,
   "latest_30_bed_pct": 95.09,
   "latest_30_room_pct": 99.12,
   "latest_night_in_data": "2026-11-29",
-  "data_refreshed_et": "2026-11-30T13:07:07.198591-05:00",
+  "data_refreshed_et": "2026-11-30T13:23:55.309614-05:00",
   "lag_days": 1,
   "rows_total": 144897,
   "deep_2024_2025_overall_pct": 98.68,
