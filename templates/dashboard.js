@@ -12,10 +12,15 @@ function rate(row) {
   return (100 * row.occupied / row.capacity).toFixed(2);
 }
 
+function unitValue() {
+  const checked = document.querySelector('input[name="unit"]:checked');
+  return checked ? checked.value : "bed";
+}
+
 function render(rows) {
   const start = select("from-month").value;
   const end = select("to-month").value;
-  filtered = rows.filter(row => row.unit === select("unit").value
+  filtered = rows.filter(row => row.unit === unitValue()
     && row.sector === select("sector").value
     && (!start || row.month >= start) && (!end || row.month <= end));
   body.replaceChildren();
@@ -32,10 +37,13 @@ function render(rows) {
   for (const row of filtered) {
     const tr = body.insertRow();
     const days = new Date(Number(row.month.slice(0, 4)), Number(row.month.slice(5)), 0).getDate();
-    for (const value of [row.month, number.format(row.occupied), number.format(row.capacity),
-      rate(row) + "%", row.nights + " / " + days]) {
-      tr.insertCell().textContent = value;
-    }
+    const values = [row.month, number.format(row.occupied), number.format(row.capacity),
+      rate(row) + "%", row.nights + " / " + days];
+    values.forEach((value, i) => {
+      const cell = tr.insertCell();
+      cell.textContent = value;
+      if (i > 0) cell.className = i === 3 ? "rate" : "num";
+    });
   }
   statusText.textContent = start && end && start > end
     ? "Choose a start month on or before the end month."
@@ -75,5 +83,6 @@ fetch("monthly.json").then(response => {
   select("filters").addEventListener("input", () => render(rows));
   render(rows);
 }).catch(() => {
+  select("occupancy-trend").hidden = true;
   statusText.textContent = "Monthly data could not load. The historical snapshot tables below remain available.";
 });

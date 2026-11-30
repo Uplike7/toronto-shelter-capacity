@@ -260,36 +260,91 @@ def latest_stats(df):
 
 
 # ---------------------------------------------------------------- CHARTS
+# Chart styling follows the site design system (templates/style.css tokens):
+# deep teal series, amber endpoint accents, red 99% "effectively full"
+# reference line, warm-paper figure face, hairline gridlines, direct labels.
+CHART_TEAL = "#0c5a52"
+CHART_TEAL_DEEP = "#07332f"
+CHART_AMBER = "#dd9425"
+CHART_RED = "#a0261c"
+CHART_INK = "#17242e"
+CHART_MUTED = "#5a6d78"
+CHART_GRID = "#ddd3bf"
+CHART_FACE = "#fffdf8"
+
+
 def charts(df, deep, latest):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.rcParams.update({
+        "font.family": "DejaVu Sans",
+        "text.color": CHART_INK, "axes.edgecolor": CHART_GRID,
+        "axes.labelcolor": CHART_INK, "xtick.color": CHART_MUTED,
+        "ytick.color": CHART_MUTED, "axes.linewidth": 0.8,
+        "figure.facecolor": CHART_FACE, "axes.facecolor": CHART_FACE,
+        "savefig.facecolor": CHART_FACE,
+    })
     cdir = SITE / "charts"
     cdir.mkdir(parents=True, exist_ok=True)
+
+    def style_ax(ax, ygrid=True):
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+        ax.spines["bottom"].set_color(CHART_GRID)
+        if ygrid:
+            ax.grid(axis="y", color=CHART_GRID, lw=0.7, alpha=0.75)
+        ax.set_axisbelow(True)
+        ax.tick_params(length=0)
+
     # monthly trend, all years on file
     mt = pd.DataFrame(monthly_table(df))
-    plt.figure(figsize=(10, 3.6))
-    plt.plot(mt["month"], mt["occ"], marker="o", ms=3, color="#0d5c56")
-    plt.axhline(99, color="#a52a21", ls="--", lw=1)
-    plt.ylabel("Occupancy %"); plt.title("Monthly shelter occupancy — all years on file")
-    plt.xticks(range(0, len(mt), 3), mt["month"][::3], rotation=45, ha="left", fontsize=8)
-    plt.tight_layout(); plt.savefig(cdir / "monthly_trend_all.png", dpi=110); plt.close()
+    fig, ax = plt.subplots(figsize=(10, 3.8))
+    ax.plot(mt["month"], mt["occ"], marker="o", ms=3.5, lw=2,
+            color=CHART_TEAL, markerfacecolor=CHART_TEAL, markeredgecolor="none")
+    ax.plot(mt["month"].iloc[-1], mt["occ"].iloc[-1], marker="o", ms=8,
+            color=CHART_AMBER, markeredgecolor=CHART_TEAL_DEEP, markeredgewidth=1.2, zorder=5)
+    ax.annotate(f"{mt['occ'].iloc[-1]:.2f}%", (len(mt) - 1, mt["occ"].iloc[-1]),
+                xytext=(-4, 10), textcoords="offset points", ha="right",
+                fontsize=10, fontweight="bold", color=CHART_TEAL_DEEP)
+    ax.axhline(99, color=CHART_RED, ls=(0, (5, 3)), lw=1.1)
+    ax.annotate("99% — effectively full", (len(mt) - 1, 99), xytext=(0, 4),
+                textcoords="offset points", ha="right", fontsize=8.5, color=CHART_RED)
+    ax.set_ylabel("Occupancy %", fontsize=9.5)
+    ax.set_xticks(range(0, len(mt), 3)); ax.set_xticklabels(mt["month"][::3], rotation=40, ha="left", fontsize=8.5)
+    style_ax(ax)
+    fig.tight_layout(); fig.savefig(cdir / "monthly_trend_all.png", dpi=150); plt.close(fig)
     # deep sector chart (2024-2025)
     sec = pd.Series(deep["sector"])
-    plt.figure(figsize=(8, 3.6))
-    sec.iloc[::-1].plot.barh(color="#0d5c56")
-    plt.xlabel("Occupancy % (2024–2025)"); plt.xlim(0, 105)
-    plt.title("Occupancy by sector, 2024–2025"); plt.tight_layout()
-    plt.savefig(cdir / "occupancy_by_sector.png", dpi=110); plt.close()
+    fig, ax = plt.subplots(figsize=(8.4, 3.8))
+    vals = sec.iloc[::-1]
+    bars = ax.barh(vals.index, vals.values, color=CHART_TEAL, height=0.62, zorder=3)
+    bars[-1].set_color(CHART_TEAL_DEEP)
+    for bar, v in zip(bars, vals.values):
+        ax.annotate(f"{v:.2f}%", (v, bar.get_y() + bar.get_height() / 2),
+                    xytext=(6, 0), textcoords="offset points", va="center",
+                    fontsize=9.5, fontweight="bold", color=CHART_TEAL_DEEP)
+    ax.axvline(99, color=CHART_RED, ls=(0, (5, 3)), lw=1.1, zorder=2)
+    ax.set_xlabel("Occupancy % (2024–2025)", fontsize=9.5); ax.set_xlim(0, 108)
+    style_ax(ax, ygrid=False); ax.grid(axis="x", color=CHART_GRID, lw=0.7, alpha=0.75)
+    fig.tight_layout(); fig.savefig(cdir / "occupancy_by_sector.png", dpi=150); plt.close(fig)
     # latest 30 nights daily trend
     daily = pd.DataFrame(latest["daily"])
-    plt.figure(figsize=(10, 3.4))
-    plt.plot(daily["date"], daily["occ"], marker="o", ms=3, color="#0d5c56")
-    plt.axhline(99, color="#a52a21", ls="--", lw=1, label="99% — effectively full")
-    plt.ylabel("System occupancy %"); plt.legend(fontsize=8)
-    plt.title(f"Latest 30 nights in the published data ({latest['window_start']} to {latest['window_end']})")
-    plt.xticks(range(0, len(daily), 5), daily["date"][::5], rotation=45, ha="left", fontsize=8)
-    plt.tight_layout(); plt.savefig(cdir / "latest_30_nights.png", dpi=110); plt.close()
+    fig, ax = plt.subplots(figsize=(10, 3.6))
+    ax.plot(daily["date"], daily["occ"], marker="o", ms=3.5, lw=2,
+            color=CHART_TEAL, markerfacecolor=CHART_TEAL, markeredgecolor="none")
+    ax.plot(daily["date"].iloc[-1], daily["occ"].iloc[-1], marker="o", ms=8,
+            color=CHART_AMBER, markeredgecolor=CHART_TEAL_DEEP, markeredgewidth=1.2, zorder=5)
+    ax.annotate(f"{daily['occ'].iloc[-1]:.2f}%", (len(daily) - 1, daily["occ"].iloc[-1]),
+                xytext=(-4, 10), textcoords="offset points", ha="right",
+                fontsize=10, fontweight="bold", color=CHART_TEAL_DEEP)
+    ax.axhline(99, color=CHART_RED, ls=(0, (5, 3)), lw=1.1)
+    ax.annotate("99% — effectively full", (len(daily) - 1, 99), xytext=(0, 4),
+                textcoords="offset points", ha="right", fontsize=8.5, color=CHART_RED)
+    ax.set_ylabel("System occupancy %", fontsize=9.5)
+    ax.set_xticks(range(0, len(daily), 5)); ax.set_xticklabels(daily["date"][::5], rotation=40, ha="left", fontsize=8.5)
+    style_ax(ax)
+    fig.tight_layout(); fig.savefig(cdir / "latest_30_nights.png", dpi=150); plt.close(fig)
     print("CHARTS written:", sorted(p.name for p in cdir.glob('*.png')))
 
 
@@ -320,7 +375,7 @@ def help_box(latest_date, refreshed, lag_days):
         <p>Call or text <strong>211</strong>, or search <a href="https://211ontario.ca">211ontario.ca</a>. Free, confidential, 24/7 information and referral to community, social, health and government services across Ontario, in 150+ languages.</p>
       </div>
     </div>
-    <p class="small" style="margin-top:16px">If someone is in immediate danger or unresponsive, call <strong>911</strong>.</p>
+    <p class="emergency">If someone is in immediate danger or unresponsive, call <strong>911</strong>.</p>
   </div>"""
 
 
@@ -335,6 +390,7 @@ def page_shell(css, title, body):
 <style>{css}</style>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to main content</a>
 {body}
 </body>
 </html>
@@ -354,7 +410,7 @@ def build_site(df, deep, latest, refreshed_dt):
         for s, v in deep["sector"].items())
     top_rows = "\n".join(
         f'<tr><td>{escape(str(p["program"]))}</td><td>{escape(str(p["sector"]))}</td>'
-        f'<td class="rate">{p["avg"]:.1f}%</td><td>{p["crunch_pct"]:.0f}%</td></tr>'
+        f'<td class="rate">{p["avg"]:.1f}%</td><td class="num">{p["crunch_pct"]:.0f}%</td></tr>'
         for p in latest["top_programs"])
     always = "\n".join(f"<li><strong>{escape(a)}</strong></li>" for a in deep["always_full"])
 
@@ -364,70 +420,88 @@ def build_site(df, deep, latest, refreshed_dt):
     <a href="index.html" class="nav-current" aria-current="page">Home</a>
     <a href="dashboard.html" class="nav-dash">Dashboard</a>
   </nav>
+  <p class="kicker">City of Toronto Open Data &middot; Updated twice daily</p>
   <h1>Toronto Shelter Capacity</h1>
-  <p class="lede">Occupancy trends from City of Toronto open data</p>
+  <p class="lede">How full is Toronto&rsquo;s shelter system? Published occupancy for every
+  program, every night &mdash; and where to get help tonight.</p>
+  <p class="dateline"><span class="dot" aria-hidden="true"></span>
+  <span>Latest night in this data: <strong>{latest['latest_date']}</strong></span>
+  <span>Data refreshed: <strong>{refreshed}</strong></span></p>
 </div></header>
-<main class="wrap">
+<main class="wrap" id="main">
 {help_box(latest['latest_date'], refreshed, lag)}
-<p class="cta-row"><a class="cta-btn" href="dashboard.html">Explore shelter occupancy</a>
-<a href="https://github.com/Uplike7/toronto-shelter-capacity#portfolio-evidence">Portfolio evidence</a></p>
+<p class="cta-row"><a class="cta-btn" href="dashboard.html">Explore shelter occupancy<span class="arr" aria-hidden="true">&rarr;</span></a>
+<span class="cta-note">Interactive dashboard &middot; monthly data back to 2024 &middot;
+<a href="https://github.com/Uplike7/toronto-shelter-capacity#portfolio-evidence">Portfolio evidence</a></span></p>
 
   <section aria-labelledby="latest-heading">
-    <h2 id="latest-heading">The latest picture — most recent 30 published nights
-    ({latest['window_start']} to {latest['window_end']})</h2>
+    <div class="section-head">
+      <p class="eyebrow">Current pressure</p>
+      <h2 id="latest-heading">The latest picture — most recent 30 published nights
+      ({latest['window_start']} to {latest['window_end']})</h2>
+    </div>
     <div class="stats">
-      <div class="stat"><span class="big">{display_rate(latest['bed'])}</span>
+      <div class="stat"><p class="stat-label">Bed occupancy</p><span class="big">{display_rate(latest['bed'])}</span>
       <p>Bed occupancy over the latest published nights.</p></div>
-      <div class="stat"><span class="big">{display_rate(latest['room'])}</span>
+      <div class="stat"><p class="stat-label">Room occupancy</p><span class="big">{display_rate(latest['room'])}</span>
       <p>Room occupancy over the same period.</p></div>
-      <div class="stat"><span class="big">{latest['crunch_pct']:.0f}%</span>
+      <div class="stat"><p class="stat-label">Program-nights at 99%+</p><span class="big">{latest['crunch_pct']:.0f}<span class="unit">%</span></span>
       <p>Of program-nights in that window were at 99% occupancy or higher.</p></div>
-      <div class="stat"><span class="big">{latest['nights_99']} of {latest['nights']}</span>
+      <div class="stat"><p class="stat-label">System-wide crunch nights</p><span class="big">{latest['nights_99']} of {latest['nights']}</span>
       <p>Nights where the whole system together reached at least 99% of capacity.</p></div>
     </div>
     <figure>
+      <div class="fig-head"><span class="fig-title">System-wide occupancy — latest 30 published nights</span>
+      <span class="fig-note">{latest['window_start']} to {latest['window_end']}</span></div>
       <img src="charts/latest_30_nights.png" alt="Line chart of system-wide shelter occupancy for the latest 30 published nights">
       <figcaption>System-wide occupancy, night by night, for the most recent 30 nights the City has published.</figcaption>
     </figure>
     <h3>Latest 30 nights — pressure by sector</h3>
-    <table><thead><tr><th>Sector</th><th>Occupancy, latest 30 nights</th></tr></thead>
-    <tbody>{sector_rows}</tbody></table>
+    <div class="table-scroll"><table><thead><tr><th>Sector</th><th class="num">Occupancy, latest 30 nights</th></tr></thead>
+    <tbody>{sector_rows}</tbody></table></div>
     <h3>Highest-pressure programs, latest 30 nights</h3>
-    <table><thead><tr><th>Program</th><th>Sector</th><th>Average occupancy</th><th>Nights at 99%+</th></tr></thead>
-    <tbody>{top_rows}</tbody></table>
+    <div class="table-scroll"><table><thead><tr><th>Program</th><th>Sector</th><th class="num">Average occupancy</th><th class="num">Nights at 99%+</th></tr></thead>
+    <tbody>{top_rows}</tbody></table></div>
     <p>{latest['current_year']} so far: the system has run at
     <strong>{latest['current_year_overall']:.2f}%</strong> of capacity. The full month-by-month
     table and the interactive views are on the <a href="dashboard.html">dashboard</a>.</p>
   </section>
 
   <section aria-labelledby="data-heading">
-    <h2 id="data-heading">2024–2025 findings</h2>
-    <p>This analysis covers <strong>{deep['rows']:,}</strong> program-nights from
-    <strong>January 1, 2024 to December 31, 2025 ({deep['nights']} nights)</strong>, across
-    {deep['programs']} programs. Each record describes one program and location for one night.</p>
-    <div class="stats">
-      <div class="stat"><span class="big">{deep['overall']:.2f}%</span>
+    <div class="section-head">
+      <p class="eyebrow">Deep dive &middot; 2024&ndash;2025</p>
+      <h2 id="data-heading">2024–2025 findings</h2>
+      <p class="lede-note">This analysis covers <strong>{deep['rows']:,}</strong> program-nights from
+      <strong>January 1, 2024 to December 31, 2025 ({deep['nights']} nights)</strong>, across
+      {deep['programs']} programs. Each record describes one program and location for one night.</p>
+    </div>
+    <div class="stats stats-compact">
+      <div class="stat"><p class="stat-label">Overall occupancy</p><span class="big">{deep['overall']:.2f}<span class="unit">%</span></span>
       <p>Combined capacity-unit occupancy — beds {display_rate(deep['bed'])}, rooms {display_rate(deep['room'])}.
       </p></div>
-      <div class="stat"><span class="big">{deep['nights_95']} of {deep['nights']}</span>
+      <div class="stat"><p class="stat-label">Nights at 95% or higher</p><span class="big">{deep['nights_95']} of {deep['nights']}</span>
       <p>Nights where system-wide occupancy was at least 95%. It reached at least 99% on
       {deep['nights_99']} of those nights. The highest combined occupancy rate occurred on {deep['tightest_date']},
       at {deep['tightest_pct']:.2f}%.</p></div>
-      <div class="stat"><span class="big">{deep['crunch_pct']:.2f}%</span>
+      <div class="stat"><p class="stat-label">Program-nights at 99%+</p><span class="big">{deep['crunch_pct']:.2f}<span class="unit">%</span></span>
       <p>Of all program-nights were at 99% occupancy or higher — and {deep['full_pct']:.2f}%
       were at exactly 100%, completely full.</p></div>
     </div>
     <h3>Pressure by sector, 2024–2025</h3>
-    <table><thead><tr><th>Sector</th><th>Occupancy, 2024–2025</th></tr></thead>
-    <tbody>{deep_sector_rows}</tbody></table>
+    <div class="table-scroll"><table><thead><tr><th>Sector</th><th class="num">Occupancy, 2024–2025</th></tr></thead>
+    <tbody>{deep_sector_rows}</tbody></table></div>
     <figure>
+      <div class="fig-head"><span class="fig-title">Occupancy by sector, 2024–2025</span>
+      <span class="fig-note">Dashed line: 99% — effectively full</span></div>
       <img src="charts/occupancy_by_sector.png" alt="Bar chart of shelter occupancy by sector, 2024–2025">
       <figcaption>Occupancy by sector, 2024–2025. Every sector runs near-full.</figcaption>
     </figure>
     <h3>Programs recorded full every night</h3>
     <p>These programs had occupied capacity equal to actual capacity on all {deep['nights']} nights of 2024–2025:</p>
-    <ul>{always or "<li>No program met this definition.</li>"}</ul>
+    <ul class="clean">{always or "<li>No program met this definition.</li>"}</ul>
     <figure>
+      <div class="fig-head"><span class="fig-title">Monthly occupancy — January 2024 to the latest published month</span>
+      <span class="fig-note">Dashed line: 99% — effectively full</span></div>
       <img src="charts/monthly_trend_all.png" alt="Line chart of monthly shelter occupancy from January 2024 to the latest published month">
       <figcaption>Monthly occupancy from January 2024 to the latest published month. Pressure eased
       from {deep['by_year']['2024']:.2f}% in 2024 to {deep['by_year']['2025']:.2f}% in 2025 — the
@@ -436,6 +510,7 @@ def build_site(df, deep, latest, refreshed_dt):
   </section>
 
   <section aria-labelledby="limits-heading"><div class="limits">
+    <p class="eyebrow">Read this first</p>
     <h2 id="limits-heading">Limitations — read before using these numbers</h2>
     <ul>
       <li><strong>Occupancy is not unmet demand.</strong> These figures measure how full existing beds and rooms are. People who were turned away, or who never tried to get in, are not counted — real need is greater than these numbers show.</li>
@@ -447,6 +522,7 @@ def build_site(df, deep, latest, refreshed_dt):
   </div></section>
 
   <section aria-labelledby="about-heading">
+    <p class="eyebrow">Provenance</p>
     <h2 id="about-heading">Source and methodology</h2>
     <p><a href="data_quality.json">Data quality and source manifest</a> · <a href="monthly.csv">Download monthly aggregates</a></p>
     <p>This page is generated automatically from City of Toronto Open Data —
@@ -471,66 +547,101 @@ def build_site(df, deep, latest, refreshed_dt):
     # ---- dashboard.html: tables + all charts, standalone
     monthly_rows = "\n".join(
         f'<tr><td>{r["month"]}</td><td class="rate">{r["occ"]:.2f}%</td>'
-        f'<td>{r["program_nights"]:,}</td><td>{r["crunch_pct"]:.1f}%</td></tr>'
+        f'<td class="num">{r["program_nights"]:,}</td><td class="num">{r["crunch_pct"]:.1f}%</td></tr>'
         for r in monthly_table(df))
     cy_rows = "\n".join(
         f'<tr><td>{r["month"]}</td><td class="rate">{r["occ"]:.2f}%</td>'
-        f'<td>{r["program_nights"]:,}</td><td>{r["crunch_pct"]:.1f}%</td></tr>'
+        f'<td class="num">{r["program_nights"]:,}</td><td class="num">{r["crunch_pct"]:.1f}%</td></tr>'
         for r in latest["current_year_monthly"])
     dbody = f"""
 <header><div class="wrap">
+  <nav class="topnav" aria-label="Main navigation">
+    <a href="index.html">Home</a>
+    <a href="dashboard.html" class="nav-current" aria-current="page">Dashboard</a>
+  </nav>
   <p class="kicker">Dashboard &middot; Toronto Shelter Capacity</p>
   <h1>Shelter capacity dashboard</h1>
-  <p class="lede"><strong>Latest night in this data: {latest['latest_date']}</strong> &middot;
-  Data refreshed: {refreshed} &middot; <a href="index.html" style="color:#e8a33d">Back to the main page &amp; help numbers</a></p>
+  <p class="lede">Filter the published monthly data by capacity unit, sector and period &mdash;
+  or read the verified tables below. <a href="index.html">Back to the main page &amp; help numbers</a></p>
+  <p class="dateline"><span class="dot" aria-hidden="true"></span>
+  <span>Latest night in this data: <strong>{latest['latest_date']}</strong></span>
+  <span>Data refreshed: <strong>{refreshed}</strong></span></p>
 </div></header>
-<main class="wrap">
+<main class="wrap" id="main">
   {help_box(latest['latest_date'], refreshed, lag)}
   <section aria-labelledby="explore-heading">
-    <h2 id="explore-heading">Explore monthly occupancy</h2>
+    <div class="section-head">
+      <p class="eyebrow">Interactive explorer</p>
+      <h2 id="explore-heading">Explore monthly occupancy</h2>
+    </div>
     <form id="filters" class="filters">
-      <label>Capacity unit <select id="unit"><option value="bed">Beds</option><option value="room">Rooms</option></select></label>
-      <label>Sector <select id="sector"><option value="">All sectors</option></select></label>
-      <label>From <input id="from-month" type="month"></label>
-      <label>Through <input id="to-month" type="month"></label>
+      <div class="fgroup"><span class="flabel" id="unit-label">Capacity unit</span>
+        <div class="seg" role="radiogroup" aria-labelledby="unit-label">
+          <label><input type="radio" name="unit" value="bed" checked><span class="seg-opt">Beds</span></label>
+          <label><input type="radio" name="unit" value="room"><span class="seg-opt">Rooms</span></label>
+        </div>
+      </div>
+      <div class="fgroup"><label class="flabel" for="sector">Sector</label>
+        <select id="sector"><option value="">All sectors</option></select></div>
+      <div class="fgroup"><label class="flabel" for="from-month">From</label>
+        <input id="from-month" type="month"></div>
+      <div class="fgroup"><label class="flabel" for="to-month">Through</label>
+        <input id="to-month" type="month"></div>
     </form>
-    <div id="occupancy-trend" class="occupancy-trend" aria-hidden="true"></div>
+    <div id="occupancy-trend" class="occupancy-trend" aria-hidden="true" hidden></div>
     <p id="filter-status" role="status">Loading monthly data…</p>
     <button type="button" id="download" disabled>Download filtered CSV</button>
     <div class="table-scroll"><table id="filtered-table">
       <caption>Monthly occupied capacity and coverage</caption>
-      <thead><tr><th scope="col">Month</th><th scope="col">Occupied unit-nights</th><th scope="col">Capacity unit-nights</th><th scope="col">Occupancy</th><th scope="col">Nights reported</th></tr></thead>
+      <thead><tr><th scope="col">Month</th><th scope="col" class="num">Occupied unit-nights</th><th scope="col" class="num">Capacity unit-nights</th><th scope="col" class="num">Occupancy</th><th scope="col" class="num">Nights reported</th></tr></thead>
       <tbody></tbody>
     </table></div>
     <noscript><p>Enable JavaScript to filter the data. Historical tables are below.</p></noscript>
     <script src="dashboard.js" defer></script>
   </section>
   <section>
+    <p class="eyebrow">All records</p>
     <h2>Monthly combined occupancy — all records</h2>
-    <figure><img src="charts/monthly_trend_all.png" alt="Monthly occupancy trend chart"></figure>
-    <table><thead><tr><th>Month</th><th>Occupancy</th><th>Program-nights</th><th>At 99%+</th></tr></thead>
-    <tbody>{monthly_rows}</tbody></table>
+    <figure>
+      <div class="fig-head"><span class="fig-title">Monthly occupancy trend</span>
+      <span class="fig-note">Dashed line: 99% — effectively full</span></div>
+      <img src="charts/monthly_trend_all.png" alt="Monthly occupancy trend chart">
+    </figure>
+    <div class="table-scroll"><table><thead><tr><th>Month</th><th class="num">Occupancy</th><th class="num">Program-nights</th><th class="num">At 99%+</th></tr></thead>
+    <tbody>{monthly_rows}</tbody></table></div>
   </section>
   <section>
+    <p class="eyebrow">Current year</p>
     <h2>{latest['current_year']} month by month</h2>
-    <table><thead><tr><th>Month</th><th>Occupancy</th><th>Program-nights</th><th>At 99%+</th></tr></thead>
-    <tbody>{cy_rows}</tbody></table>
+    <div class="table-scroll"><table><thead><tr><th>Month</th><th class="num">Occupancy</th><th class="num">Program-nights</th><th class="num">At 99%+</th></tr></thead>
+    <tbody>{cy_rows}</tbody></table></div>
   </section>
   <section>
+    <p class="eyebrow">Current pressure</p>
     <h2>Latest 30 published nights</h2>
-    <figure><img src="charts/latest_30_nights.png" alt="Daily occupancy for the latest 30 published nights"></figure>
+    <figure>
+      <div class="fig-head"><span class="fig-title">Daily occupancy — latest 30 published nights</span>
+      <span class="fig-note">Dashed line: 99% — effectively full</span></div>
+      <img src="charts/latest_30_nights.png" alt="Daily occupancy for the latest 30 published nights">
+    </figure>
     <h3>By sector</h3>
-    <table><thead><tr><th>Sector</th><th>Occupancy</th></tr></thead><tbody>{sector_rows}</tbody></table>
+    <div class="table-scroll"><table><thead><tr><th>Sector</th><th class="num">Occupancy</th></tr></thead><tbody>{sector_rows}</tbody></table></div>
     <h3>Highest-pressure programs</h3>
-    <table><thead><tr><th>Program</th><th>Sector</th><th>Average occupancy</th><th>Nights at 99%+</th></tr></thead>
-    <tbody>{top_rows}</tbody></table>
+    <div class="table-scroll"><table><thead><tr><th>Program</th><th>Sector</th><th class="num">Average occupancy</th><th class="num">Nights at 99%+</th></tr></thead>
+    <tbody>{top_rows}</tbody></table></div>
   </section>
   <section>
+    <p class="eyebrow">Deep dive &middot; 2024&ndash;2025</p>
     <h2>2024–2025 deep dive — by sector</h2>
-    <figure><img src="charts/occupancy_by_sector.png" alt="Occupancy by sector 2024-2025"></figure>
-    <table><thead><tr><th>Sector</th><th>Occupancy</th></tr></thead><tbody>{deep_sector_rows}</tbody></table>
+    <figure>
+      <div class="fig-head"><span class="fig-title">Occupancy by sector, 2024–2025</span>
+      <span class="fig-note">Dashed line: 99% — effectively full</span></div>
+      <img src="charts/occupancy_by_sector.png" alt="Occupancy by sector 2024-2025">
+    </figure>
+    <div class="table-scroll"><table><thead><tr><th>Sector</th><th class="num">Occupancy</th></tr></thead><tbody>{deep_sector_rows}</tbody></table></div>
   </section>
   <section><div class="limits">
+    <p class="eyebrow">Read this first</p>
     <h2>Before you quote a number</h2>
     <ul>
       <li>Published occupancy is <strong>not</strong> live bed availability and <strong>not</strong> unmet demand — people turned away are not in this data. For a bed tonight: Central Intake <strong>416-338-4766</strong> / <strong>1-877-338-3398</strong>, or 211 / 311.</li>
