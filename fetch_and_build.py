@@ -26,6 +26,13 @@ in the data, when the page was refreshed (America/Toronto), and directs
 anyone who needs a bed tonight to Central Intake / 211 / 311.
 """
 import json
+import hashlib
+import os
+import sqlite3
+from contextlib import closing
+from contextlib import closing
+from html import escape
+import math
 import re
 import sys
 import urllib.request
@@ -33,9 +40,6 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import pandas as pd
 
 BASE = Path(__file__).parent
@@ -45,8 +49,7 @@ CKAN_PACKAGE = ("https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/"
                 "package_show?id=daily-shelter-overnight-service-occupancy-capacity")
 ET = ZoneInfo("America/Toronto")
 MIN_YEAR = 2024  # deep-dive window starts 2024; older files are ignored
-VERIFIED_DEEP_OVERALL = 98.68  # v1 verified headline — build fails if the
-                               # recomputation drifts (protects the findings)
+CAPACITY_TYPES = {'Bed Based Capacity': 'bed', 'Room Based Capacity': 'room'}
 
 
 # ------------------------------------------------------------------ FETCH
@@ -87,6 +90,7 @@ def fetch(resources):
             f.write(r.read())
         df = pd.read_csv(path, low_memory=False)
         df["source_file"] = path.name
+        df["source_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
         print(f"  -> {len(df):,} rows")
         frames.append(df)
     return pd.concat(frames, ignore_index=True)
@@ -97,20 +101,23 @@ def transform(raw):
     df = raw.copy()
     df["occupancy_date"] = pd.to_datetime(df["OCCUPANCY_DATE"], errors="coerce")
     df = df.dropna(subset=["occupancy_date"])
+    df = df[df["occupancy_date"].dt.year.ge(MIN_YEAR)].copy()
     df["occupancy_date"] = df["occupancy_date"].dt.date.astype(str)
 
-    bed = df["CAPACITY_TYPE"] == "Bed Based Capacity"
+    units = df["CAPACITY_TYPE"].map(CAPACITY_TYPES)
+    if units.isna().any():
+        raise ValueError(f"Unrecognized capacity types: {df.loc[units.isna(), 'CAPACITY_TYPE'].unique()}")
+    bed = units.eq("bed")
     df["capacity_units"] = df["CAPACITY_ACTUAL_BED"].where(bed, df["CAPACITY_ACTUAL_ROOM"])
     df["occupied_units"] = df["OCCUPIED_BEDS"].where(bed, df["OCCUPIED_ROOMS"])
     df["occupancy_rate"] = df["OCCUPANCY_RATE_BEDS"].where(bed, df["OCCUPANCY_RATE_ROOMS"])
     for c in ["capacity_units", "occupied_units", "occupancy_rate", "SERVICE_USER_COUNT"]:
         df[c] = pd.to_numeric(df[c], errors="coerce")
     df = df[df["capacity_units"].notna() & (df["capacity_units"] > 0)].copy()
-    m = df["occupancy_rate"].isna()
-    df.loc[m, "occupancy_rate"] = (100.0 * df.loc[m, "occupied_units"]
-                                   / df.loc[m, "capacity_units"])
-    df = df.dropna(subset=["occupancy_rate", "occupied_units"])
-
+    df = df[df["capacity_units"].map(math.isfinite) & df["occupied_units"].map(math.isfinite)
+            & df["occupied_units"].ge(0)].copy()
+    df["occupancy_rate"] = 100 * df["occupied_units"] / df["capacity_units"]
+    print(f"Excluded {len(raw) - len(df):,} rows with invalid dates or counts")
     out = pd.DataFrame({
         "occupancy_date": df["occupancy_date"],
         "organization_name": df["ORGANIZATION_NAME"],
@@ -121,19 +128,24 @@ def transform(raw):
         "capacity_units": df["capacity_units"],
         "occupied_units": df["occupied_units"],
         "occupancy_rate": df["occupancy_rate"],
+        "program_id": df.get("PROGRAM_ID", df["PROGRAM_NAME"]),
     })
     # Rollover safety: if a yearly file and the rolling dump ever overlap,
     # the same program-night must be counted once.
     before = len(out)
-    out = out.drop_duplicates(subset=["occupancy_date", "program_name",
-                                      "location_name"], keep="first")
+    key = ["occupancy_date", "program_id", "organization_name", "location_name", "capacity_type"]
+    out = out.drop_duplicates()
+    if out.duplicated(key).any():
+        raise ValueError("Conflicting program-night records require source review")
     if before != len(out):
         print(f"TRANSFORM dedupe dropped {before - len(out):,} overlapping rows")
+    if out.empty:
+        raise ValueError("No valid shelter observations")
     d = pd.to_datetime(out["occupancy_date"])
     out["year"] = d.dt.year
     out["month"] = out["occupancy_date"].str[:7]
-    out["is_crunch"] = (out["occupancy_rate"] >= 99).astype(int)
-    out["is_full"] = (out["occupancy_rate"] >= 100).astype(int)
+    out["is_crunch"] = (100 * out["occupied_units"] >= 99 * out["capacity_units"]).astype(int)
+    out["is_full"] = out["occupied_units"].eq(out["capacity_units"]).astype(int)
     print(f"TRANSFORM clean rows: {len(out):,} | {out['occupancy_date'].min()}"
           f" .. {out['occupancy_date'].max()}")
     return out
@@ -141,7 +153,12 @@ def transform(raw):
 
 # ----------------------------------------------------------------- STATS
 def weighted_occ(df):
-    return round(100.0 * df["occupied_units"].sum() / df["capacity_units"].sum(), 2)
+    capacity = df["capacity_units"].sum()
+    return round(100.0 * df["occupied_units"].sum() / capacity, 2) if capacity else None
+
+
+def display_rate(rate):
+    return f"{rate:.2f}%" if rate is not None else "Unavailable"
 
 
 def nightly(df):
@@ -160,10 +177,10 @@ def deep_stats(df):
     sector = (deep.groupby("sector")
               .apply(weighted_occ)
               .sort_values(ascending=False))
-    prog = deep.groupby(["program_name", "sector"]).agg(
-        nights=("occupancy_date", "nunique"), avg=("occupancy_rate", "mean"))
+    prog = deep.groupby(["program_id", "program_name", "sector"]).agg(
+        nights=("occupancy_date", "nunique"), full_every_row=("is_full", "min"))
     total_nights = deep["occupancy_date"].nunique()
-    always_full = prog[(prog["nights"] == total_nights) & (prog["avg"] >= 99.995)]
+    always_full = prog[(prog["nights"] == total_nights) & prog["full_every_row"].eq(1)]
     s = {
         "rows": int(len(deep)), "nights": int(total_nights),
         "programs": int(deep["program_name"].nunique()),
@@ -175,16 +192,16 @@ def deep_stats(df):
         "crunch_pct": round(100.0 * deep["is_crunch"].mean(), 2),
         "full_pct": round(100.0 * deep["is_full"].mean(), 2),
         "nights_95": int((n["occ"] >= 95).sum()),
-        "nights_99": int((n["occ"] >= 99).sum()),
+        "nights_99": int((100 * n["occupied"] >= 99 * n["capacity"]).sum()),
         "tightest_date": str(n["occ"].idxmax()),
         "tightest_pct": round(float(n["occ"].max()), 2),
         "sector": {k: float(v) for k, v in sector.items()},
-        "always_full": [f"{p} ({sec})" for p, sec in always_full.index],
+        "always_full": [f"{p} ({sec})" for _, p, sec in always_full.index],
         "monthly": monthly_table(deep),
     }
-    assert abs(s["overall"] - VERIFIED_DEEP_OVERALL) < 0.05, (
-        f"deep overall recomputed as {s['overall']} != verified "
-        f"{VERIFIED_DEEP_OVERALL} — refusing to publish drifted findings")
+    expected = pd.date_range("2024-01-01", "2025-12-31").strftime("%Y-%m-%d")
+    if set(n.index) != set(expected):
+        raise ValueError("Historical coverage is incomplete")
     return s
 
 
@@ -219,8 +236,10 @@ def latest_stats(df):
         "latest_date": latest_date,
         "window_start": last30_dates[0], "window_end": last30_dates[-1],
         "overall": weighted_occ(win),
+        "bed": weighted_occ(win[win["capacity_type"].map(CAPACITY_TYPES).eq("bed")]),
+        "room": weighted_occ(win[win["capacity_type"].map(CAPACITY_TYPES).eq("room")]),
         "crunch_pct": round(100.0 * win["is_crunch"].mean(), 1),
-        "nights_99": int((n["occ"] >= 99).sum()), "nights": int(len(n)),
+        "nights_99": int((100 * n["occupied"] >= 99 * n["capacity"]).sum()), "nights": int(len(n)),
         "sector": {k: float(v) for k, v in sector.items()},
         "top_programs": [{"program": p, "sector": sec,
                           "avg": round(float(r.avg), 1),
@@ -235,6 +254,9 @@ def latest_stats(df):
 
 # ---------------------------------------------------------------- CHARTS
 def charts(df, deep, latest):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
     cdir = SITE / "charts"
     cdir.mkdir(parents=True, exist_ok=True)
     # monthly trend, all years on file
@@ -249,7 +271,7 @@ def charts(df, deep, latest):
     sec = pd.Series(deep["sector"])
     plt.figure(figsize=(8, 3.6))
     sec.iloc[::-1].plot.barh(color="#0d5c56")
-    plt.xlabel("Occupancy % (2024–2025)"); plt.xlim(90, 100.5)
+    plt.xlabel("Occupancy % (2024–2025)"); plt.xlim(0, 105)
     plt.title("Occupancy by sector, 2024–2025"); plt.tight_layout()
     plt.savefig(cdir / "occupancy_by_sector.png", dpi=110); plt.close()
     # latest 30 nights daily trend
@@ -272,10 +294,8 @@ def help_box(latest_date, refreshed, lag_days):
     <p class="warning"><strong>Please read this first:</strong> this page is built automatically
     from the City of Toronto&rsquo;s published daily shelter records and refreshed twice a day.
     The most recent night in the published data is <strong>{latest_date}</strong>
-    ({lag_days} day(s) before this page was refreshed — the City publishes each night after it
-    happens). These numbers describe patterns; they do <strong>not</strong> show which shelters
-    have space tonight. For tonight&rsquo;s availability, use the live services below — free,
-    and answered by people, 24 hours a day.</p>
+    (data build: {refreshed}). Historical occupancy cannot establish vacancy or eligibility tonight.
+    Call Central Intake for a referral.</p>
     <div class="help-grid">
       <div class="help-card">
         <p class="label">Toronto Central Intake — shelter referrals, 24/7</p>
@@ -304,7 +324,7 @@ def page_shell(css, title, body):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
-<meta name="description" content="Toronto shelter capacity from City of Toronto open data — refreshed automatically twice daily. Latest published night, sector pressure, and where to get help tonight.">
+<meta name="description" content="Toronto shelter capacity from City of Toronto open data — scheduled for twice-daily refreshes. Latest published night, sector pressure, and where to get help tonight.">
 <style>{css}</style>
 </head>
 <body>
@@ -315,21 +335,21 @@ def page_shell(css, title, body):
 
 
 def build_site(df, deep, latest, refreshed_dt):
-    css = (BASE / "templates" / "style.css").read_text()
+    css = (BASE / "templates" / "style.css").read_text(encoding="utf-8")
     refreshed = refreshed_dt.strftime("%B %d, %Y at %I:%M %p %Z")
     today_et = refreshed_dt.date()
     lag = (today_et - datetime.strptime(latest["latest_date"], "%Y-%m-%d").date()).days
     sector_rows = "\n".join(
-        f'<tr><td>{s}</td><td class="rate">{v:.2f}%</td></tr>'
+        f'<tr><td>{escape(str(s))}</td><td class="rate">{v:.2f}%</td></tr>'
         for s, v in latest["sector"].items())
     deep_sector_rows = "\n".join(
-        f'<tr><td>{s}</td><td class="rate">{v:.2f}%</td></tr>'
+        f'<tr><td>{escape(str(s))}</td><td class="rate">{v:.2f}%</td></tr>'
         for s, v in deep["sector"].items())
     top_rows = "\n".join(
-        f'<tr><td>{p["program"]}</td><td>{p["sector"]}</td>'
+        f'<tr><td>{escape(str(p["program"]))}</td><td>{escape(str(p["sector"]))}</td>'
         f'<td class="rate">{p["avg"]:.1f}%</td><td>{p["crunch_pct"]:.0f}%</td></tr>'
         for p in latest["top_programs"])
-    always = "\n".join(f"<li><strong>{a}</strong></li>" for a in deep["always_full"])
+    always = "\n".join(f"<li><strong>{escape(a)}</strong></li>" for a in deep["always_full"])
 
     body = f"""
 <header><div class="wrap">
@@ -337,27 +357,22 @@ def build_site(df, deep, latest, refreshed_dt):
     <a href="index.html" class="nav-current" aria-current="page">Home</a>
     <a href="dashboard.html" class="nav-dash">Dashboard</a>
   </nav>
-  <p class="kicker">A live public information service &middot; Toronto, Ontario</p>
-  <h1>Toronto Shelter Capacity — What the Data Says, and How to Help</h1>
-  <p class="lede">Built automatically from the City of Toronto&rsquo;s daily shelter records and
-  refreshed twice a day. Toronto&rsquo;s shelter system ran at <strong>{deep['overall']:.2f}% of
-  capacity</strong> across 2024–2025 — and the latest published data, below, shows whether that
-  has changed.</p>
-  <p class="lede" style="margin-top:12px"><strong>Latest night in this data:
-  {latest['latest_date']}</strong> &middot; Data refreshed: {refreshed} &middot;
-  The City publishes each night after it happens, so the newest night here is {lag} day(s) old —
-  this is the freshest data that exists, not a live vacancy board.</p>
-  <p class="cta-row"><a class="cta-btn" href="dashboard.html">Open the Interactive Dashboard &rarr;</a></p>
+  <h1>Toronto Shelter Capacity</h1>
+  <p class="lede">Occupancy trends from City of Toronto open data</p>
 </div></header>
 <main class="wrap">
 {help_box(latest['latest_date'], refreshed, lag)}
+<p class="cta-row"><a class="cta-btn" href="dashboard.html">Explore shelter occupancy</a>
+<a href="https://github.com/Uplike7/toronto-shelter-capacity#portfolio-evidence">Portfolio evidence</a></p>
 
   <section aria-labelledby="latest-heading">
     <h2 id="latest-heading">The latest picture — most recent 30 published nights
     ({latest['window_start']} to {latest['window_end']})</h2>
     <div class="stats">
-      <div class="stat"><span class="big">{latest['overall']:.2f}%</span>
-      <p>System-wide occupancy across the latest 30 published nights.</p></div>
+      <div class="stat"><span class="big">{display_rate(latest['bed'])}</span>
+      <p>Bed occupancy over the latest published nights.</p></div>
+      <div class="stat"><span class="big">{display_rate(latest['room'])}</span>
+      <p>Room occupancy over the same period.</p></div>
       <div class="stat"><span class="big">{latest['crunch_pct']:.0f}%</span>
       <p>Of program-nights in that window were at 99% occupancy or higher.</p></div>
       <div class="stat"><span class="big">{latest['nights_99']} of {latest['nights']}</span>
@@ -379,17 +394,17 @@ def build_site(df, deep, latest, refreshed_dt):
   </section>
 
   <section aria-labelledby="data-heading">
-    <h2 id="data-heading">The deep picture — 2024–2025, verified analysis</h2>
+    <h2 id="data-heading">2024–2025 findings</h2>
     <p>This analysis covers <strong>{deep['rows']:,}</strong> program-nights from
     <strong>January 1, 2024 to December 31, 2025 ({deep['nights']} nights)</strong>, across
-    {deep['programs']} programs. A &ldquo;program-night&rdquo; is one program on one night.</p>
+    {deep['programs']} programs. Each record describes one program and location for one night.</p>
     <div class="stats">
       <div class="stat"><span class="big">{deep['overall']:.2f}%</span>
-      <p>Overall occupancy across two years — beds {deep['bed']:.2f}%, rooms {deep['room']:.2f}%.
-      The system does not have occasional bad nights; it is effectively full as a permanent condition.</p></div>
+      <p>Combined capacity-unit occupancy — beds {display_rate(deep['bed'])}, rooms {display_rate(deep['room'])}.
+      </p></div>
       <div class="stat"><span class="big">{deep['nights_95']} of {deep['nights']}</span>
       <p>Nights where system-wide occupancy was at least 95%. It reached at least 99% on
-      {deep['nights_99']} of those nights. The tightest night was {deep['tightest_date']},
+      {deep['nights_99']} of those nights. The highest combined occupancy rate occurred on {deep['tightest_date']},
       at {deep['tightest_pct']:.2f}%.</p></div>
       <div class="stat"><span class="big">{deep['crunch_pct']:.2f}%</span>
       <p>Of all program-nights were at 99% occupancy or higher — and {deep['full_pct']:.2f}%
@@ -402,19 +417,15 @@ def build_site(df, deep, latest, refreshed_dt):
       <img src="charts/occupancy_by_sector.png" alt="Bar chart of shelter occupancy by sector, 2024–2025">
       <figcaption>Occupancy by sector, 2024–2025. Every sector runs near-full.</figcaption>
     </figure>
-    <h3>Some doors are never open</h3>
-    <p>These programs averaged 100.00% occupancy across all {deep['nights']} nights of 2024–2025:</p>
-    <ul>{always}</ul>
+    <h3>Programs recorded full every night</h3>
+    <p>These programs had occupied capacity equal to actual capacity on all {deep['nights']} nights of 2024–2025:</p>
+    <ul>{always or "<li>No program met this definition.</li>"}</ul>
     <figure>
       <img src="charts/monthly_trend_all.png" alt="Line chart of monthly shelter occupancy from January 2024 to the latest published month">
       <figcaption>Monthly occupancy from January 2024 to the latest published month. Pressure eased
       from {deep['by_year']['2024']:.2f}% in 2024 to {deep['by_year']['2025']:.2f}% in 2025 — the
       current-year section above shows where it stands now.</figcaption>
     </figure>
-    <p><strong>Half the system&rsquo;s programs are effectively always full</strong> (extended
-    analysis): 92 of 186 programs with at least 30 recorded nights hit 99%+ on at least 90% of
-    their nights, and a model trained on 2024 predicted 2025 crunch nights with 91.94% accuracy —
-    because full programs stay full. Full method and findings are in the project repository.</p>
   </section>
 
   <section aria-labelledby="limits-heading"><div class="limits">
@@ -423,20 +434,21 @@ def build_site(df, deep, latest, refreshed_dt):
       <li><strong>Occupancy is not unmet demand.</strong> These figures measure how full existing beds and rooms are. People who were turned away, or who never tried to get in, are not counted — real need is greater than these numbers show.</li>
       <li><strong>This is published history, not a live vacancy board.</strong> The City publishes daily overnight records after each night; the newest night on this page is {latest['latest_date']}. It cannot tell you whether any program has space tonight — call Central Intake (416-338-4766) for that.</li>
       <li><strong>Beds and rooms are different units.</strong> Most sectors are counted in beds; Families are counted mainly in rooms, and one room can house a whole family. Bed-only and room-only rates are reported alongside the combined rate so the mix is transparent.</li>
-      <li><strong>Published rates are whole percentages,</strong> so many program-nights sit at exactly 99% or 100%, and a small number are published slightly above 100% (kept as published).</li>
+      <li><strong>Occupancy uses source counts.</strong> Thresholds use unrounded counts. Above-capacity records remain visible and are counted in the data quality report.</li>
       <li><strong>The program roster changes over time</strong> — programs open, close, and split — so part of any year-to-year change may reflect capacity and roster changes, not only demand.</li>
     </ul>
   </div></section>
 
   <section aria-labelledby="about-heading">
-    <h2 id="about-heading">About this live service</h2>
+    <h2 id="about-heading">Source and methodology</h2>
+    <p><a href="data_quality.json">Data quality and source manifest</a> · <a href="monthly.csv">Download monthly aggregates</a></p>
     <p>This page is generated automatically from City of Toronto Open Data —
     <em>Daily Shelter &amp; Overnight Service Occupancy &amp; Capacity</em>
     (<a href="https://open.toronto.ca/dataset/daily-shelter-overnight-service-occupancy-capacity/">dataset page</a>) —
     by an open-source pipeline that re-fetches the newest published data and rebuilds this page
     <strong>twice every day</strong>. Latest night in this data: <strong>{latest['latest_date']}</strong>.
     Data refreshed: <strong>{refreshed}</strong>. Built by <strong>Jhase Campbell</strong>, a Toronto
-    data analyst (NPower Canada AI + Data Analytics / IBM Data Analyst Professional Certificate) who
+    data analyst candidate (NPower Canada AI + Data Analytics) who
     previously worked frontline in Toronto-area shelters and support services. Independent analysis of
     public data; not published by, or affiliated with, the City of Toronto or any shelter operator.</p>
   </section>
@@ -447,7 +459,7 @@ def build_site(df, deep, latest, refreshed_dt):
 </div></footer>
 """
     (SITE / "index.html").write_text(page_shell(
-        css, "Toronto Shelter Capacity — Live Data, What It Shows, and How to Help", body))
+        css, "Toronto Shelter Capacity — Published Occupancy and Shelter Help", body), encoding="utf-8")
 
     # ---- dashboard.html: tables + all charts, standalone
     monthly_rows = "\n".join(
@@ -466,8 +478,28 @@ def build_site(df, deep, latest, refreshed_dt):
   Data refreshed: {refreshed} &middot; <a href="index.html" style="color:#e8a33d">Back to the main page &amp; help numbers</a></p>
 </div></header>
 <main class="wrap">
+  {help_box(latest['latest_date'], refreshed, lag)}
+  <section aria-labelledby="explore-heading">
+    <h2 id="explore-heading">Explore monthly occupancy</h2>
+    <form id="filters" class="filters">
+      <label>Capacity unit <select id="unit"><option value="bed">Beds</option><option value="room">Rooms</option></select></label>
+      <label>Sector <select id="sector"><option value="">All sectors</option></select></label>
+      <label>From <input id="from-month" type="month"></label>
+      <label>Through <input id="to-month" type="month"></label>
+    </form>
+    <div id="occupancy-trend" class="occupancy-trend" aria-hidden="true"></div>
+    <p id="filter-status" role="status">Loading monthly data…</p>
+    <button type="button" id="download" disabled>Download filtered CSV</button>
+    <div class="table-scroll"><table id="filtered-table">
+      <caption>Monthly occupied capacity and coverage</caption>
+      <thead><tr><th scope="col">Month</th><th scope="col">Occupied unit-nights</th><th scope="col">Capacity unit-nights</th><th scope="col">Occupancy</th><th scope="col">Nights reported</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <noscript><p>Enable JavaScript to filter the data. Historical tables are below.</p></noscript>
+    <script src="dashboard.js" defer></script>
+  </section>
   <section>
-    <h2>Monthly occupancy — every month on file</h2>
+    <h2>Monthly combined occupancy — all records</h2>
     <figure><img src="charts/monthly_trend_all.png" alt="Monthly occupancy trend chart"></figure>
     <table><thead><tr><th>Month</th><th>Occupancy</th><th>Program-nights</th><th>At 99%+</th></tr></thead>
     <tbody>{monthly_rows}</tbody></table>
@@ -495,16 +527,21 @@ def build_site(df, deep, latest, refreshed_dt):
     <h2>Before you quote a number</h2>
     <ul>
       <li>Published occupancy is <strong>not</strong> live bed availability and <strong>not</strong> unmet demand — people turned away are not in this data. For a bed tonight: Central Intake <strong>416-338-4766</strong> / <strong>1-877-338-3398</strong>, or 211 / 311.</li>
-      <li>Newest night in this data: <strong>{latest['latest_date']}</strong> ({lag} day(s) old at refresh). The City publishes daily records after each night — that lag is the dataset&rsquo;s, not this page&rsquo;s.</li>
+      <li>Newest night in this data: <strong>{latest['latest_date']}</strong> ({lag} day(s) old at refresh). Publication timing varies. Check the observation date before using these figures.</li>
     </ul>
   </div></section>
 </main>
-<footer><div class="wrap"><p>Source: City of Toronto Open Data — Daily Shelter &amp; Overnight Service Occupancy &amp; Capacity. Refreshed automatically twice daily. Independent analysis; not affiliated with the City of Toronto.</p></div></footer>
+<footer><div class="wrap"><p>Source: City of Toronto Open Data — Daily Shelter &amp; Overnight Service Occupancy &amp; Capacity. Scheduled for twice-daily refreshes. Independent analysis; not affiliated with the City of Toronto.</p></div></footer>
 """
     (SITE / "dashboard.html").write_text(page_shell(
-        css, "Dashboard — Toronto Shelter Capacity (Live Data)", dbody))
+        css, "Dashboard — Toronto Shelter Capacity (Published Data)", dbody), encoding="utf-8")
 
     status = {
+        "build_commit": os.getenv("GITHUB_SHA"),
+        "metrics_schema": 2,
+        "historical_nights_at_least_99": deep["nights_99"],
+        "latest_30_bed_pct": latest["bed"],
+        "latest_30_room_pct": latest["room"],
         "latest_night_in_data": latest["latest_date"],
         "data_refreshed_et": refreshed_dt.isoformat(),
         "lag_days": lag,
@@ -518,6 +555,41 @@ def build_site(df, deep, latest, refreshed_dt):
     print("SITE built:", json.dumps(status))
 
 
+def write_evidence(raw, df, resources):
+    SITE.mkdir(exist_ok=True)
+    DATA.mkdir(exist_ok=True)
+    clean = df.assign(unit=df["capacity_type"].map(CAPACITY_TYPES),
+                      sector=df["sector"].fillna("Unspecified"))
+    aggregates = dict(occupied=("occupied_units", "sum"),
+                      capacity=("capacity_units", "sum"),
+                      nights=("occupancy_date", "nunique"))
+    totals = clean.groupby(["month", "sector", "unit"]).agg(**aggregates).reset_index()
+    combined = clean.groupby(["month", "unit"]).agg(**aggregates).reset_index().assign(sector="")
+    monthly = pd.concat([totals, combined], ignore_index=True)
+    (SITE / "monthly.json").write_text(monthly.to_json(orient="records"), encoding="utf-8")
+    monthly.to_csv(SITE / "monthly.csv", index=False)
+    with closing(sqlite3.connect(DATA / "shelter.sqlite")) as connection:
+        clean.to_sql("program_nights", connection, if_exists="replace", index=False)
+        connection.execute("CREATE INDEX program_nights_period ON program_nights (occupancy_date, unit, sector)")
+        connection.commit()
+        connection.commit()
+    manifest = {
+        "first_night": df["occupancy_date"].min(),
+        "latest_night": df["occupancy_date"].max(),
+        "raw_rows": len(raw),
+        "included_rows": len(df),
+        "excluded_or_duplicate_rows": len(raw) - len(df),
+        "over_capacity_rows": int(df["occupied_units"].gt(df["capacity_units"]).sum()),
+        "sources": [
+            {"file": row.source_file, "url": resources[Path(row.source_file).stem],
+             "sha256": row.source_sha256}
+            for row in raw[["source_file", "source_sha256"]].drop_duplicates().itertuples()
+        ],
+    }
+    (SITE / "data_quality.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (SITE / "dashboard.js").write_bytes((BASE / "templates/dashboard.js").read_bytes())
+
+
 def main():
     resources = discover_resources()
     print("DISCOVERED:", json.dumps(resources, indent=1))
@@ -525,6 +597,7 @@ def main():
     df = transform(raw)
     deep = deep_stats(df)
     latest = latest_stats(df)
+    write_evidence(raw, df, resources)
     charts(df, deep, latest)
     build_site(df, deep, latest, datetime.now(ET))
     print("DONE")

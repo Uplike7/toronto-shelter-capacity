@@ -1,102 +1,67 @@
-name: Refresh live shelter data
-
-# Pulls the newest City of Toronto shelter occupancy data, rebuilds the
-# site, commits only if something actually changed, and publishes the
-# site to the gh-pages branch (GitHub Pages serves that branch).
-# Runs twice daily plus on demand.
-#   11:00 UTC = 06:00 EST / 07:00 EDT  (early morning, Toronto)
-#   17:00 UTC = 12:00 EST / 13:00 EDT  (midday, Toronto)
-#
-# NOTE on Pages enablement: the previous version used
-# actions/configure-pages with enablement: true + actions/deploy-pages.
-# That run (2026-11-30) succeeded through the data pipeline and the
-# commit-back step, then FAILED at the configure-pages step: enabling a
-# Pages site is an admin action and the Actions GITHUB_TOKEN cannot do
-# it. This version therefore deploys by pushing the built site to the
-# gh-pages branch (contents: write is enough for that), and makes one
-# best-effort API attempt to enable Pages in case the token is allowed.
-# If Pages is still not enabled, a repo admin must enable it ONCE:
-# Settings -> Pages -> Build and deployment -> Source: "Deploy from a
-# branch", Branch: gh-pages / (root). After that one-time toggle, every
-# run below keeps the live site current automatically.
+name: Refresh and publish shelter data
 on:
   schedule:
-    - cron: "0 11 * * *"
-    - cron: "0 17 * * *"
+    - cron: '0 11,17 * * *'
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - "fetch_and_build.py"
-      - "templates/**"
-      - ".github/workflows/refresh.yml"
-
+      - 'fetch_and_build.py'
+      - 'requirements.txt'
+      - 'templates/**'
+      - 'tests/**'
+      - 'sql/**'
+      - '.github/workflows/refresh.yml'
 permissions:
-  contents: write   # commit the refreshed site back to main + push gh-pages
-  pages: write      # best-effort Pages enablement attempt
-
+  contents: read
 concurrency:
-  group: refresh-live-data
+  group: shelter-pages
   cancel-in-progress: false
-
 jobs:
-  refresh-and-deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: '3.12'
           cache: pip
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Fetch the latest data and rebuild the site
-        run: python fetch_and_build.py
-
-      - name: Read the latest data date for the commit message
-        id: status
-        run: |
-          echo "latest=$(python -c "import json; print(json.load(open('site/data_status.json'))['latest_night_in_data'])")" >> "$GITHUB_OUTPUT"
-
-      - name: Commit the refreshed site (only if it changed)
-        run: |
-          git config user.name "shelter-data-refresh[bot]"
-          git config user.email "actions@github.com"
-          git add site/
-          if git diff --cached --quiet; then
-            echo "No changes in the generated site — nothing to commit."
-          else
-            git commit -m "Live data refresh — latest night ${{ steps.status.outputs.latest }}"
-            git push
-          fi
-
-      - name: Try to enable GitHub Pages (one-time, best effort)
-        continue-on-error: true
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - run: python fetch_and_build.py
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Verify the public build commit
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
-          curl -s -X POST \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/pages" \
-            -d '{"build_type":"legacy","source":{"branch":"gh-pages","path":"/"}}' || true
-
-      - name: Publish the site to the gh-pages branch
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          rm -rf /tmp/pages && mkdir -p /tmp/pages
-          cp -r site/. /tmp/pages/
-          cd /tmp/pages
-          git init -b gh-pages
-          git config user.name "shelter-data-refresh[bot]"
-          git config user.email "actions@github.com"
-          touch .nojekyll
-          git add -A
-          git commit -m "Deploy site — latest night ${{ steps.status.outputs.latest }}"
-          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" gh-pages
+          python - <<'PY'
+          import json, os, time, urllib.request
+          url = os.environ["PAGE_URL"].rstrip("/") + "/data_status.json"
+          expected = os.environ["GITHUB_SHA"]
+          for attempt in range(8):
+              try:
+                  with urllib.request.urlopen(f"{url}?build={expected}&attempt={attempt}", timeout=15) as response:
+                      observed = json.load(response)
+                  if observed.get("build_commit") == expected:
+                      print("Verified public snapshot", observed["latest_night_in_data"])
+                      break
+              except (OSError, ValueError) as exc:
+                  print(type(exc).__name__, str(exc))
+              time.sleep(10)
+          else:
+              raise SystemExit("Public snapshot does not match the deployed build")
+          PY
