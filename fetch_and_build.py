@@ -472,29 +472,28 @@ def charts(df, deep, latest):
 def help_box(latest_date, refreshed, lag_days):
     return f"""
   <div class="help" role="region" aria-label="Get help tonight">
+    <p class="eyebrow">Get help tonight</p>
     <h2>If you need a bed tonight — start here</h2>
-    <p class="warning"><strong>Please read this first:</strong> this page is built automatically
-    from the City of Toronto&rsquo;s published daily shelter records and refreshed twice a day.
-    The most recent night in the published data is <strong>{latest_date}</strong>
-    (data build: {refreshed}). Historical occupancy cannot establish vacancy or eligibility tonight.
-    Call Central Intake for a referral.</p>
-    <div class="help-grid">
-      <div class="help-card">
+    <div class="help-routes">
+      <div class="route">
         <p class="label">Toronto Central Intake — shelter referrals, 24/7</p>
         <p class="number"><a href="tel:+14163384766">416-338-4766</a></p>
-        <p>Toll-free: <a href="tel:+18773383398">1-877-338-3398</a>. The City of Toronto&rsquo;s 24/7 phone service for referrals to emergency shelter and other overnight accommodation, and information about homelessness services.</p>
+        <p class="desc">Toll-free: <a href="tel:+18773383398">1-877-338-3398</a>. The City of Toronto&rsquo;s 24/7 phone service for referrals to emergency shelter and other overnight accommodation, and information about homelessness services.</p>
       </div>
-      <div class="help-card">
+      <div class="route">
         <p class="label">In Toronto — one number for city help</p>
         <p class="number"><a href="tel:311">311</a></p>
-        <p>Call 311 in Toronto to reach Central Intake, or to request <strong>Streets to Homes</strong> street outreach for yourself or someone sleeping outdoors — outreach teams are available 24 hours a day, year-round.</p>
+        <p class="desc">Call 311 in Toronto to reach Central Intake, or to request <strong>Streets to Homes</strong> street outreach for yourself or someone sleeping outdoors — outreach teams are available 24 hours a day, year-round.</p>
       </div>
-      <div class="help-card">
+      <div class="route">
         <p class="label">Anywhere in Ontario — community &amp; social services</p>
         <p class="number"><a href="tel:211">211</a></p>
-        <p>Call or text <strong>211</strong>, or search <a href="https://211ontario.ca">211ontario.ca</a>. Free, confidential, 24/7 information and referral to community, social, health and government services across Ontario, in 150+ languages.</p>
+        <p class="desc">Call or text <strong>211</strong>, or search <a href="https://211ontario.ca">211ontario.ca</a>. Free, confidential, 24/7 information and referral to community, social, health and government services across Ontario, in 150+ languages.</p>
       </div>
     </div>
+    <p class="help-note">These figures are published history, not a vacancy board — the most recent
+    night in the data is {latest_date} (data build: {refreshed}), and historical occupancy cannot
+    say whether a bed is free tonight. Call Central Intake for a referral.</p>
     <p class="emergency">If someone is in immediate danger or unresponsive, call <strong>911</strong>.</p>
   </div>"""
 
