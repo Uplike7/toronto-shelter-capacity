@@ -168,6 +168,100 @@ def display_rate(rate):
     return f"{rate:.2f}%" if rate is not None else "Unavailable"
 
 
+# ------------------------------------------------- SIGNATURE VISUALS
+# "THE CITY, FULL." — the brand motif is a unit grid: every cell is a
+# slice of one night's real capacity, drawn from pipeline counts on
+# every run. Nothing here is decorative filler; the grid IS the data.
+WAFFLE_SCALE = 25  # one cell ≈ 25 capacity units
+
+
+def waffle_cells(occupied, capacity, scale=WAFFLE_SCALE):
+    """(total_cells, filled_cells) for a unit grid at `scale` units/cell.
+
+    Both counts round the same way, so filled/total tracks the true
+    occupancy rate to within one cell — the caption always prints the
+    exact source counts alongside the grid.
+    """
+    if capacity <= 0:
+        return 0, 0
+    total = max(1, round(capacity / scale))
+    filled = min(total, round(occupied / scale))
+    return total, filled
+
+
+def waffle_svg(occupied, capacity, scale=WAFFLE_SCALE, cols=30):
+    """Unit-grid hero: filled cells glow amber, the few empty cells are
+    pale cyan-white. Pure inline SVG — no JS, no external assets."""
+    total, filled = waffle_cells(occupied, capacity, scale)
+    cell, gap = 10, 3.4
+    step = cell + gap
+    rows = math.ceil(total / cols)
+    w = cols * step - gap
+    h = rows * step - gap
+    parts = [f'<svg class="waffle" viewBox="0 0 {w:.0f} {h:.0f}" role="img" '
+             f'aria-label="Unit grid: {filled} of {total} cells filled — '
+             f'{occupied:,} of {capacity:,} shelter units occupied on the latest published night">']
+    for i in range(total):
+        x = (i % cols) * step
+        y = (i // cols) * step
+        cls = "cell occ" if i < filled else "cell free"
+        parts.append(f'<rect class="{cls}" x="{x:.1f}" y="{y:.1f}" '
+                     f'width="{cell}" height="{cell}" rx="2.2"/>')
+    parts.append("</svg>")
+    return "".join(parts), total, filled
+
+
+def mini_cells(pct, cells=20):
+    """Sector pressure as a unit strip: filled cells of `cells` ≈ pct."""
+    filled = int(round(pct / 100.0 * cells))
+    spans = "".join(f'<b class="{"f" if i < filled else ""}"></b>' for i in range(cells))
+    return (f'<span class="mini" role="img" aria-label="{filled} of {cells} cells — '
+            f'{pct:.2f}% occupied">{spans}</span>')
+
+
+def night_strip_svg(series, tightest_date):
+    """731 nights, one bar each — the 'never a night off' image.
+
+    Vertical scale is the 90–100% band (labelled on the page); bar
+    colour steps up as occupancy crosses 97% and 99%. A dashed line
+    marks 99%; the tightest night is flagged.
+    """
+    lo, hi = 90.0, 100.0
+    bw, gap, H = 1.55, 0.45, 118.0
+    step = bw + gap
+    w = len(series) * step - gap
+    top_pad = 20.0
+    parts = [f'<svg class="strip" viewBox="0 0 {w:.0f} {H + top_pad + 18:.0f}" role="img" '
+             f'aria-label="Bar for each of the {len(series)} nights of 2024 and 2025, '
+             f'showing nightly system occupancy on a 90 to 100 percent scale">']
+    y99 = top_pad + (hi - 99.0) / (hi - lo) * H
+    parts.append(f'<line class="strip-99" x1="0" y1="{y99:.1f}" x2="{w:.0f}" y2="{y99:.1f}"/>')
+    for i, r in enumerate(series):
+        # Classify on UNROUNDED counts (the canonical method rule) — the
+        # rounded display rate would promote 2024-03-20 (98.997%) to 99%.
+        ratio = r["occupied"] / r["capacity"] if r["capacity"] else 0.0
+        occ = min(max(100.0 * ratio, lo), hi)
+        bh = (occ - lo) / (hi - lo) * H
+        y = top_pad + H - bh
+        cls = "bar b99" if 100 * r["occupied"] >= 99 * r["capacity"] else (
+            "bar b97" if 100 * r["occupied"] >= 97 * r["capacity"] else "bar blo")
+        bx, bwid = i * step, bw
+        if r["date"] == tightest_date:
+            cls += " btight"
+            bx, bwid = bx - 0.8, bw + 1.6  # widen the flag so it survives scaling
+        parts.append(f'<rect class="{cls}" x="{bx:.1f}" y="{y:.1f}" '
+                     f'width="{bwid}" height="{bh:.1f}"><title>{r["date"]}: {r["occ"]:.2f}%</title></rect>')
+    # year ticks (first label anchored start so it is not clipped)
+    for i, r in enumerate(series):
+        if r["date"].endswith("-01-01"):
+            x = i * step
+            anchor = "start" if i == 0 else "middle"
+            parts.append(f'<text class="strip-year" x="{x:.1f}" y="{top_pad + H + 15:.0f}" '
+                         f'text-anchor="{anchor}">{r["date"][:4]}</text>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
 def nightly(df):
     g = df.groupby("occupancy_date").agg(occupied=("occupied_units", "sum"),
                                           capacity=("capacity_units", "sum"))
@@ -205,6 +299,11 @@ def deep_stats(df):
         "sector": {k: float(v) for k, v in sector.items()},
         "always_full": [f"{p} ({sec})" for _, p, sec in always_full.index],
         "monthly": monthly_table(deep),
+        "nightly_series": [{"date": d, "occ": round(float(r.occ), 2),
+                            "occupied": int(r.occupied), "capacity": int(r.capacity)}
+                           for d, r in n.iterrows()],
+        "loosest_date": str(n["occ"].idxmin()),
+        "loosest_pct": round(float(n["occ"].min()), 2),
     }
     expected = pd.date_range("2024-01-01", "2025-12-31").strftime("%Y-%m-%d")
     if set(n.index) != set(expected):
@@ -239,6 +338,25 @@ def latest_stats(df):
     cur_year = int(latest_date[:4])
     daily = [{"date": d, "occ": round(float(r.occ), 2)}
              for d, r in nightly(win).iterrows()]
+    # The single latest published night — the "tonight" panel and the
+    # unit-grid hero are drawn from these counts, never from averages.
+    night_df = df[df["occupancy_date"] == latest_date]
+    nbed = night_df[night_df["capacity_type"] == "Bed Based Capacity"]
+    nroom = night_df[night_df["capacity_type"] != "Bed Based Capacity"]
+    night = {
+        "occupied": int(night_df["occupied_units"].sum()),
+        "capacity": int(night_df["capacity_units"].sum()),
+        "bed_occupied": int(nbed["occupied_units"].sum()),
+        "bed_capacity": int(nbed["capacity_units"].sum()),
+        "room_occupied": int(nroom["occupied_units"].sum()),
+        "room_capacity": int(nroom["capacity_units"].sum()),
+    }
+    night["spare"] = night["capacity"] - night["occupied"]
+    night["pct"] = round(100.0 * night["occupied"] / night["capacity"], 2)
+    night["bed_pct"] = (round(100.0 * night["bed_occupied"] / night["bed_capacity"], 2)
+                        if night["bed_capacity"] else None)
+    night["room_pct"] = (round(100.0 * night["room_occupied"] / night["room_capacity"], 2)
+                         if night["room_capacity"] else None)
     return {
         "latest_date": latest_date,
         "window_start": last30_dates[0], "window_end": last30_dates[-1],
@@ -253,6 +371,7 @@ def latest_stats(df):
                           "crunch_pct": round(100.0 * float(r.crunch), 0)}
                          for (p, sec), r in prog.iterrows()],
         "daily": daily,
+        "night": night,
         "current_year": cur_year,
         "current_year_monthly": monthly_table(df[df["year"] == cur_year]),
         "current_year_overall": weighted_occ(df[df["year"] == cur_year]),
@@ -261,16 +380,17 @@ def latest_stats(df):
 
 # ---------------------------------------------------------------- CHARTS
 # Chart styling follows the site design system (templates/style.css tokens):
-# deep teal series, amber endpoint accents, red 99% "effectively full"
-# reference line, warm-paper figure face, hairline gridlines, direct labels.
-CHART_TEAL = "#0c5a52"
-CHART_TEAL_DEEP = "#07332f"
+# deep civic-blue series, amber endpoint accents, red 99% "effectively
+# full" reference line, crisp white figure face, hairline gridlines,
+# direct labels. (Series colour is the page's --blue token.)
+CHART_TEAL = "#17457a"
+CHART_TEAL_DEEP = "#0b2a4f"
 CHART_AMBER = "#dd9425"
-CHART_RED = "#a0261c"
-CHART_INK = "#17242e"
-CHART_MUTED = "#5a6d78"
-CHART_GRID = "#ddd3bf"
-CHART_FACE = "#fffdf8"
+CHART_RED = "#b3271e"
+CHART_INK = "#0d1522"
+CHART_MUTED = "#54657a"
+CHART_GRID = "#d7dee8"
+CHART_FACE = "#ffffff"
 
 
 def charts(df, deep, latest):
@@ -379,6 +499,15 @@ def help_box(latest_date, refreshed, lag_days):
   </div>"""
 
 
+CRISIS_STRIP = """
+<div class="crisis-strip" role="region" aria-label="Need a bed tonight">
+  <div class="wrap"><span class="cs-label">Need a bed tonight?</span>
+  <span>Call Toronto Central Intake — <a href="tel:+14163384766">416-338-4766</a>
+  (toll-free <a href="tel:+18773383398">1-877-338-3398</a>), 24/7 &middot; or dial
+  <a href="tel:211">211</a> / <a href="tel:311">311</a></span></div>
+</div>"""
+
+
 def page_shell(css, title, body):
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -402,31 +531,59 @@ def build_site(df, deep, latest, refreshed_dt):
     refreshed = refreshed_dt.strftime("%B %d, %Y at %I:%M %p %Z")
     today_et = refreshed_dt.date()
     lag = (today_et - datetime.strptime(latest["latest_date"], "%Y-%m-%d").date()).days
-    sector_rows = "\n".join(
-        f'<tr><td>{escape(str(s))}</td><td class="rate">{v:.2f}%</td></tr>'
-        for s, v in latest["sector"].items())
-    deep_sector_rows = "\n".join(
-        f'<tr><td>{escape(str(s))}</td><td class="rate">{v:.2f}%</td></tr>'
-        for s, v in deep["sector"].items())
+    def pressure_rows(sector_map):
+        return "\n".join(
+            f'<div class="prow"><span class="pname">{escape(str(s))}</span>'
+            f'{mini_cells(v)}<span class="pval">{v:.2f}%</span></div>'
+            for s, v in sector_map.items())
+    sector_rows = pressure_rows(latest["sector"])
+    deep_sector_rows = pressure_rows(deep["sector"])
+    # Signature visuals, drawn from this run's real counts.
+    night = latest["night"]
+    waffle, w_total, w_filled = waffle_svg(night["occupied"], night["capacity"])
+    strip = night_strip_svg(deep["nightly_series"], deep["tightest_date"])
+    latest_long = datetime.strptime(latest["latest_date"], "%Y-%m-%d").strftime("%A, %B %d, %Y")
+    tonight = f"""
+  <div class="tonight" role="region" aria-label="Latest published night at a glance">
+    <div class="tonight-head"><span class="tonight-tag">Latest night</span>
+    <span class="tonight-date">{latest_long} — {latest['latest_date']}</span>
+    <span class="tonight-refresh">Refreshed {refreshed}</span></div>
+    <div class="tonight-grid">
+      <div class="tcell"><span class="tlabel">System full</span><span class="tval">{night['pct']:.2f}%</span></div>
+      <div class="tcell"><span class="tlabel">Beds</span><span class="tval">{display_rate(night['bed_pct'])}</span>
+      <span class="tsub">{night['bed_occupied']:,} of {night['bed_capacity']:,}</span></div>
+      <div class="tcell"><span class="tlabel">Rooms</span><span class="tval">{display_rate(night['room_pct'])}</span>
+      <span class="tsub">{night['room_occupied']:,} of {night['room_capacity']:,}</span></div>
+      <div class="tcell tcell-spare"><span class="tlabel">Units still empty</span><span class="tval">{night['spare']:,}</span>
+      <span class="tsub">of {night['capacity']:,} across the whole system</span></div>
+    </div>
+  </div>"""
     top_rows = "\n".join(
         f'<tr><td>{escape(str(p["program"]))}</td><td>{escape(str(p["sector"]))}</td>'
         f'<td class="rate">{p["avg"]:.1f}%</td><td class="num">{p["crunch_pct"]:.0f}%</td></tr>'
         for p in latest["top_programs"])
     always = "\n".join(f"<li><strong>{escape(a)}</strong></li>" for a in deep["always_full"])
 
-    body = f"""
+    body = CRISIS_STRIP + f"""
 <header><div class="wrap">
   <nav class="topnav" aria-label="Main navigation">
     <a href="index.html" class="nav-current" aria-current="page">Home</a>
     <a href="dashboard.html" class="nav-dash">Dashboard</a>
   </nav>
-  <p class="kicker">City of Toronto Open Data &middot; Updated twice daily</p>
-  <h1>Toronto Shelter Capacity</h1>
-  <p class="lede">How full is Toronto&rsquo;s shelter system? Published occupancy for every
-  program, every night &mdash; and where to get help tonight.</p>
-  <p class="dateline"><span class="dot" aria-hidden="true"></span>
-  <span>Latest night in this data: <strong>{latest['latest_date']}</strong></span>
-  <span>Data refreshed: <strong>{refreshed}</strong></span></p>
+  <p class="kicker">Toronto Shelter Capacity &middot; City of Toronto Open Data &middot; Updated twice daily</p>
+  <h1>The City, <em>Full.</em></h1>
+  <p class="lede">Every night, Toronto&rsquo;s shelter system runs at the edge of its capacity.
+  This page counts it — every program, every night, straight from the City&rsquo;s published
+  records — and starts with where to get help tonight.</p>
+  <div class="hero-grid-block">
+    {waffle}
+    <p class="waffle-cap">One cell &asymp; {WAFFLE_SCALE} shelter units on the latest published night,
+    <strong>{latest['latest_date']}</strong>. <span class="cap-occ">{w_filled} cells glow amber:
+    {night['occupied']:,} units occupied.</span> <span class="cap-free">{w_total - w_filled} cells stay pale:
+    {night['spare']:,} units empty</span> — in a city of roughly three million people.
+    (Grid rounded to the nearest cell; counts are exact.)</p>
+  </div>
+  {tonight}
 </div></header>
 <main class="wrap" id="main">
 {help_box(latest['latest_date'], refreshed, lag)}
@@ -436,6 +593,7 @@ def build_site(df, deep, latest, refreshed_dt):
 
   <section aria-labelledby="latest-heading">
     <div class="section-head">
+      <p class="sec-num" aria-hidden="true">01</p>
       <p class="eyebrow">Current pressure</p>
       <h2 id="latest-heading">The latest picture — most recent 30 published nights
       ({latest['window_start']} to {latest['window_end']})</h2>
@@ -457,8 +615,8 @@ def build_site(df, deep, latest, refreshed_dt):
       <figcaption>System-wide occupancy, night by night, for the most recent 30 nights the City has published.</figcaption>
     </figure>
     <h3>Latest 30 nights — pressure by sector</h3>
-    <div class="table-scroll"><table><thead><tr><th>Sector</th><th class="num">Occupancy, latest 30 nights</th></tr></thead>
-    <tbody>{sector_rows}</tbody></table></div>
+    <p class="mini-note">Each strip is 20 cells; filled cells &asymp; the sector&rsquo;s occupancy.</p>
+    <div class="prows" role="list" aria-label="Sector occupancy, latest 30 nights">{sector_rows}</div>
     <h3>Highest-pressure programs, latest 30 nights</h3>
     <div class="table-scroll"><table><thead><tr><th>Program</th><th>Sector</th><th class="num">Average occupancy</th><th class="num">Nights at 99%+</th></tr></thead>
     <tbody>{top_rows}</tbody></table></div>
@@ -469,6 +627,7 @@ def build_site(df, deep, latest, refreshed_dt):
 
   <section aria-labelledby="data-heading">
     <div class="section-head">
+      <p class="sec-num" aria-hidden="true">02</p>
       <p class="eyebrow">Deep dive &middot; 2024&ndash;2025</p>
       <h2 id="data-heading">2024–2025 findings</h2>
       <p class="lede-note">This analysis covers <strong>{deep['rows']:,}</strong> program-nights from
@@ -487,9 +646,19 @@ def build_site(df, deep, latest, refreshed_dt):
       <p>Of all program-nights were at 99% occupancy or higher — and {deep['full_pct']:.2f}%
       were at exactly 100%, completely full.</p></div>
     </div>
+    <figure class="strip-fig">
+      <div class="fig-head"><span class="fig-title">Every night, counted — all {deep['nights']} nights of 2024–2025</span>
+      <span class="fig-note">One bar per night &middot; scale 90–100% &middot; dashed line: 99%</span></div>
+      {strip}
+      <figcaption>There is never a night off. The loosest night in two years,
+      {deep['loosest_date']}, still ran at {deep['loosest_pct']:.2f}%. The tightest —
+      {deep['tightest_date']} at {deep['tightest_pct']:.2f}% — is flagged in red.
+      Pressure eased slightly across the two years, from {deep['by_year']['2024']:.2f}% in 2024
+      to {deep['by_year']['2025']:.2f}% in 2025, without ever leaving the top of the scale.</figcaption>
+    </figure>
     <h3>Pressure by sector, 2024–2025</h3>
-    <div class="table-scroll"><table><thead><tr><th>Sector</th><th class="num">Occupancy, 2024–2025</th></tr></thead>
-    <tbody>{deep_sector_rows}</tbody></table></div>
+    <p class="mini-note">Each strip is 20 cells; filled cells &asymp; the sector&rsquo;s occupancy.</p>
+    <div class="prows" role="list" aria-label="Sector occupancy, 2024 to 2025">{deep_sector_rows}</div>
     <figure>
       <div class="fig-head"><span class="fig-title">Occupancy by sector, 2024–2025</span>
       <span class="fig-note">Dashed line: 99% — effectively full</span></div>
@@ -510,6 +679,7 @@ def build_site(df, deep, latest, refreshed_dt):
   </section>
 
   <section aria-labelledby="limits-heading"><div class="limits">
+    <p class="sec-num" aria-hidden="true">03</p>
     <p class="eyebrow">Read this first</p>
     <h2 id="limits-heading">Limitations — read before using these numbers</h2>
     <ul>
@@ -522,6 +692,7 @@ def build_site(df, deep, latest, refreshed_dt):
   </div></section>
 
   <section aria-labelledby="about-heading">
+    <p class="sec-num" aria-hidden="true">04</p>
     <p class="eyebrow">Provenance</p>
     <h2 id="about-heading">Source and methodology</h2>
     <p><a href="data_quality.json">Data quality and source manifest</a> · <a href="monthly.csv">Download monthly aggregates</a></p>
@@ -545,6 +716,7 @@ def build_site(df, deep, latest, refreshed_dt):
         css, "Toronto Shelter Capacity — Published Occupancy and Shelter Help", body), encoding="utf-8")
 
     # ---- dashboard.html: tables + all charts, standalone
+    waffle_mini, _, _ = waffle_svg(night["occupied"], night["capacity"], cols=50)
     monthly_rows = "\n".join(
         f'<tr><td>{r["month"]}</td><td class="rate">{r["occ"]:.2f}%</td>'
         f'<td class="num">{r["program_nights"]:,}</td><td class="num">{r["crunch_pct"]:.1f}%</td></tr>'
@@ -553,19 +725,20 @@ def build_site(df, deep, latest, refreshed_dt):
         f'<tr><td>{r["month"]}</td><td class="rate">{r["occ"]:.2f}%</td>'
         f'<td class="num">{r["program_nights"]:,}</td><td class="num">{r["crunch_pct"]:.1f}%</td></tr>'
         for r in latest["current_year_monthly"])
-    dbody = f"""
+    dbody = CRISIS_STRIP + f"""
 <header><div class="wrap">
   <nav class="topnav" aria-label="Main navigation">
     <a href="index.html">Home</a>
     <a href="dashboard.html" class="nav-current" aria-current="page">Dashboard</a>
   </nav>
-  <p class="kicker">Dashboard &middot; Toronto Shelter Capacity</p>
+  <p class="kicker">Dashboard &middot; Toronto Shelter Capacity &middot; The City, Full.</p>
   <h1>Shelter capacity dashboard</h1>
   <p class="lede">Filter the published monthly data by capacity unit, sector and period &mdash;
   or read the verified tables below. <a href="index.html">Back to the main page &amp; help numbers</a></p>
-  <p class="dateline"><span class="dot" aria-hidden="true"></span>
-  <span>Latest night in this data: <strong>{latest['latest_date']}</strong></span>
-  <span>Data refreshed: <strong>{refreshed}</strong></span></p>
+  <div class="dash-motif">{waffle_mini}
+  <p class="waffle-cap">The latest published night, <strong>{latest['latest_date']}</strong>, as a unit grid —
+  one cell &asymp; {WAFFLE_SCALE} units: {night['occupied']:,} occupied, {night['spare']:,} empty.</p></div>
+  {tonight}
 </div></header>
 <main class="wrap" id="main">
   {help_box(latest['latest_date'], refreshed, lag)}
@@ -625,7 +798,8 @@ def build_site(df, deep, latest, refreshed_dt):
       <img src="charts/latest_30_nights.png" alt="Daily occupancy for the latest 30 published nights">
     </figure>
     <h3>By sector</h3>
-    <div class="table-scroll"><table><thead><tr><th>Sector</th><th class="num">Occupancy</th></tr></thead><tbody>{sector_rows}</tbody></table></div>
+    <p class="mini-note">Each strip is 20 cells; filled cells &asymp; the sector&rsquo;s occupancy.</p>
+    <div class="prows" role="list" aria-label="Sector occupancy, latest 30 nights">{sector_rows}</div>
     <h3>Highest-pressure programs</h3>
     <div class="table-scroll"><table><thead><tr><th>Program</th><th>Sector</th><th class="num">Average occupancy</th><th class="num">Nights at 99%+</th></tr></thead>
     <tbody>{top_rows}</tbody></table></div>
@@ -638,7 +812,7 @@ def build_site(df, deep, latest, refreshed_dt):
       <span class="fig-note">Dashed line: 99% — effectively full</span></div>
       <img src="charts/occupancy_by_sector.png" alt="Occupancy by sector 2024-2025">
     </figure>
-    <div class="table-scroll"><table><thead><tr><th>Sector</th><th class="num">Occupancy</th></tr></thead><tbody>{deep_sector_rows}</tbody></table></div>
+    <div class="prows" role="list" aria-label="Sector occupancy, 2024 to 2025">{deep_sector_rows}</div>
   </section>
   <section><div class="limits">
     <p class="eyebrow">Read this first</p>
@@ -666,6 +840,10 @@ def build_site(df, deep, latest, refreshed_dt):
         "rows_total": int(len(df)),
         "deep_2024_2025_overall_pct": deep["overall"],
         "latest_30_overall_pct": latest["overall"],
+        "latest_night_occupied_units": latest["night"]["occupied"],
+        "latest_night_capacity_units": latest["night"]["capacity"],
+        "latest_night_spare_units": latest["night"]["spare"],
+        "latest_night_pct": latest["night"]["pct"],
         "current_year": latest["current_year"],
         "current_year_overall_pct": latest["current_year_overall"],
     }

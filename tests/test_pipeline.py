@@ -37,6 +37,28 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unrecognized"):
             pipeline.transform(pd.DataFrame([row(CAPACITY_TYPE="unexpected")]))
 
+    def test_waffle_cells_track_occupancy(self):
+        total, filled = pipeline.waffle_cells(7502, 7578)
+        self.assertEqual((total, filled), (303, 300))
+        # grid rate tracks the true rate to within one cell
+        self.assertAlmostEqual(filled / total, 7502 / 7578, delta=1 / total)
+        self.assertEqual(pipeline.waffle_cells(0, 0), (0, 0))
+        self.assertEqual(pipeline.waffle_cells(100, 100), (4, 4))
+
+    def test_latest_night_counts_come_from_single_night(self):
+        raw = pd.DataFrame([
+            row(OCCUPANCY_DATE="2025-01-01"),
+            row(OCCUPANCY_DATE="2025-01-02", OCCUPIED_BEDS=150),
+            row(OCCUPANCY_DATE="2025-01-02", PROGRAM_ID=2,
+                CAPACITY_TYPE="Room Based Capacity", OCCUPIED_ROOMS=5),
+        ])
+        result = pipeline.latest_stats(pipeline.transform(raw))
+        night = result["night"]
+        self.assertEqual(result["latest_date"], "2025-01-02")
+        self.assertEqual((night["bed_occupied"], night["bed_capacity"]), (150, 200))
+        self.assertEqual((night["room_occupied"], night["room_capacity"]), (5, 10))
+        self.assertEqual((night["occupied"], night["capacity"], night["spare"]), (155, 210, 55))
+
     def test_sqlite_matches_public_aggregates(self):
         raw = pd.DataFrame([row(), row(PROGRAM_ID=2, CAPACITY_TYPE="Room Based Capacity")])
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as folder:
