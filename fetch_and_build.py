@@ -19,6 +19,13 @@ Build : cleans the data (bed-based vs room-based capacity handled per
 Run   : python3 fetch_and_build.py     (also run twice daily by
         .github/workflows/refresh.yml and deployed to GitHub Pages)
 
+METHOD RULE: every occupancy threshold (99% crunch, 95%, 100% full) is
+computed from UNROUNDED occupied/capacity counts — never from a rounded
+rate. This matters on exactly one historical night: 2024-03-20 sat at
+98.997% system-wide, which a rounded-rate method counts as a 99% night
+(318 nights at >=99% in 2024-2025) and the unrounded method does not
+(317 nights — the canonical figure used on every surface).
+
 HONESTY RULE baked into every page: the City publishes DAILY overnight
 records — this is not intraday real-time, and published occupancy is
 NOT live bed availability. Every page shows the latest night present
