@@ -3,73 +3,116 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Toronto Shelter Capacity — Live Data, What It Shows, and How to Help</title>
-<meta name="description" content="Toronto shelter capacity from City of Toronto open data — refreshed automatically twice daily. Latest published night, sector pressure, and where to get help tonight.">
+<title>Toronto Shelter Capacity — Published Occupancy and Shelter Help</title>
+<meta name="description" content="Toronto shelter capacity from City of Toronto open data — scheduled for twice-daily refreshes. Latest published night, sector pressure, and where to get help tonight.">
 <style>:root{
-    --ink:#14202b; --muted:#4c5b68; --paper:#f7f4ee; --card:#ffffff;
-    --teal:#0d5c56; --teal-dark:#083f3b; --amber:#e8a33d; --amber-soft:#fdf0da;
-    --red:#a52a21; --line:#ddd5c6; --radius:14px;
-  }
-  *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{margin:0;font-family:Georgia,'Times New Roman',serif;color:var(--ink);background:var(--paper);line-height:1.6}
-  a{color:var(--teal-dark);text-decoration:underline;text-underline-offset:3px}
-  a:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
-  .wrap{max-width:960px;margin:0 auto;padding:0 20px}
-  header{background:var(--teal-dark);color:#fff;padding:44px 0 36px}
-  header .kicker{font-family:Verdana,Arial,sans-serif;font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:var(--amber);margin:0 0 12px}
-  header h1{font-size:clamp(1.9rem,5vw,3rem);line-height:1.15;margin:0 0 14px;font-weight:normal}
-  header p.lede{font-size:clamp(1.02rem,2.4vw,1.2rem);margin:0;max-width:46rem;color:#e9f2f0}
-  /* Top navigation + dashboard call-to-action */
-  .topnav{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 22px;font-family:Verdana,Arial,sans-serif}
-  .topnav a{color:#fff;text-decoration:none;font-size:.85rem;letter-spacing:.08em;text-transform:uppercase;padding:8px 16px;border:1px solid rgba(255,255,255,.45);border-radius:999px}
-  .topnav a:hover{border-color:var(--amber);color:var(--amber)}
-  .topnav a.nav-current{background:rgba(255,255,255,.14);border-color:#fff}
-  .topnav a.nav-dash{background:var(--amber);border-color:var(--amber);color:var(--teal-dark);font-weight:bold}
-  .topnav a.nav-dash:hover{color:var(--teal-dark);text-decoration:underline}
-  .cta-row{margin:22px 0 2px}
-  a.cta-btn{display:inline-block;background:var(--amber);color:var(--teal-dark);font-family:Verdana,Arial,sans-serif;font-weight:bold;font-size:1.05rem;text-decoration:none;padding:14px 26px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
-  a.cta-btn:hover{text-decoration:underline}
-  a.cta-btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
-  section{padding:36px 0 8px}
-  h2{font-size:1.55rem;line-height:1.25;margin:0 0 14px;color:var(--teal-dark)}
-  h3{font-size:1.12rem;margin:22px 0 6px;color:var(--ink)}
-  p{margin:0 0 14px}
-  .small{font-size:.9rem;color:var(--muted)}
-  /* Help first */
-  .help{background:#fff;border:3px solid var(--red);border-radius:var(--radius);padding:26px 24px;margin-top:28px;box-shadow:0 6px 24px rgba(20,32,43,.10)}
-  .help h2{color:var(--red);margin-bottom:8px}
-  .help .warning{background:var(--amber-soft);border-left:6px solid var(--amber);padding:12px 16px;border-radius:0 8px 8px 0;margin:0 0 20px}
-  .help-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-  .help-card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px}
-  .help-card .label{font-family:Verdana,Arial,sans-serif;font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
-  .help-card .number{font-size:1.55rem;line-height:1.2;margin:0 0 6px}
-  .help-card .number a{color:var(--teal-dark);text-decoration:none;border-bottom:3px solid var(--amber)}
-  .help-card p{margin:0;font-size:.95rem}
-  /* Stats */
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:20px 0 6px}
-  .stat{background:var(--card);border:1px solid var(--line);border-top:6px solid var(--teal);border-radius:10px;padding:18px}
-  .stat .big{font-size:2.1rem;line-height:1.05;color:var(--teal-dark);display:block;margin-bottom:6px}
-  .stat p{margin:0;font-size:.95rem}
-  figure{margin:24px 0;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
-  figure img{width:100%;height:auto;display:block;border-radius:6px}
-  figcaption{font-size:.9rem;color:var(--muted);margin-top:10px}
-  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:16px 0 20px;font-size:.98rem}
-  th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}
-  th{background:var(--teal);color:#fff;font-family:Verdana,Arial,sans-serif;font-size:.82rem;letter-spacing:.06em;text-transform:uppercase}
-  tr:last-child td{border-bottom:none}
-  td.rate{font-weight:bold;color:var(--teal-dark);white-space:nowrap}
-  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px}
-  .use-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
-  .use-card h3{margin-top:0;color:var(--teal-dark)}
-  .use-card ul{margin:0;padding-left:20px}
-  .use-card li{margin-bottom:8px}
-  .limits{background:var(--amber-soft);border:1px solid var(--amber);border-radius:var(--radius);padding:20px 24px}
-  .limits h2{color:var(--ink)}
-  .limits ul{margin:0;padding-left:20px}
-  .limits li{margin-bottom:8px}
-  footer{border-top:1px solid var(--line);margin-top:40px;padding:24px 0 44px}
-  footer p{font-size:.88rem;color:var(--muted)}
+  --ink:#14202b; --muted:#4c5b68; --paper:#f6f3ec; --card:#ffffff;
+  --teal:#0d5c56; --teal-dark:#083f3b; --teal-mid:#276e62; --amber:#e8a33d; --amber-soft:#fdf0da;
+  --red:#a52a21; --line:#ddd5c6; --focus:#9c4e00; --radius:14px;
+  --ok:#2e7d4f; --warn:#b7791f; --hot:#a52a21;
+  --sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --serif:Georgia,"Times New Roman",serif;
+  --shadow:0 1px 2px rgba(20,32,43,.06),0 6px 20px rgba(20,32,43,.08);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:var(--sans);color:var(--ink);background:var(--paper);line-height:1.65;font-variant-numeric:tabular-nums}
+a{color:var(--teal-dark);text-decoration:underline;text-underline-offset:3px}
+a:focus-visible,:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.wrap{max-width:1000px;margin:0 auto;padding:0 20px}
+header{background:linear-gradient(135deg,var(--teal-dark) 0%,var(--teal) 100%);color:#fff;padding:44px 0 40px}
+header .kicker{font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:var(--amber);margin:0 0 12px;font-weight:600}
+header h1{font-family:var(--serif);font-size:clamp(1.9rem,5vw,3rem);line-height:1.15;margin:0 0 14px;font-weight:normal}
+header p.lede{font-size:clamp(1.02rem,2.4vw,1.2rem);margin:0;max-width:46rem;color:#e9f2f0}
+.topnav{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 22px}
+.topnav a{color:#fff;text-decoration:none;font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;padding:8px 16px;border:1px solid rgba(255,255,255,.45);border-radius:999px;transition:background .15s,border-color .15s}
+.topnav a:hover{border-color:var(--amber);color:var(--amber)}
+.topnav a.nav-current{background:rgba(255,255,255,.14);border-color:#fff}
+.topnav a.nav-dash{background:var(--amber);border-color:var(--amber);color:var(--teal-dark);font-weight:700}
+.topnav a.nav-dash:hover{color:var(--teal-dark);text-decoration:underline}
+.cta-row{margin:22px 0 2px;display:flex;flex-wrap:wrap;gap:12px}
+a.cta-btn{display:inline-block;background:var(--amber);color:var(--teal-dark);font-weight:700;font-size:1.02rem;text-decoration:none;padding:14px 26px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.25);transition:transform .15s}
+a.cta-btn:hover{text-decoration:underline;transform:translateY(-1px)}
+a.cta-btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+section{padding:36px 0 8px}
+h2{font-family:var(--serif);font-size:1.6rem;line-height:1.25;margin:0 0 14px;color:var(--teal-dark);font-weight:normal}
+h3{font-size:1.1rem;margin:22px 0 6px;color:var(--ink)}
+p{margin:0 0 14px}
+.small{font-size:.9rem;color:var(--muted)}
+.help{background:#fff;border:3px solid var(--red);border-radius:var(--radius);padding:26px 24px;margin-top:28px;box-shadow:var(--shadow)}
+.help h2{color:var(--red);margin-bottom:8px}
+.help .warning{background:var(--amber-soft);border-left:6px solid var(--amber);padding:12px 16px;border-radius:0 8px 8px 0;margin:0 0 20px}
+.help-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.help-card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px}
+.help-card .label{font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 6px;font-weight:600}
+.help-card .number{font-size:1.55rem;line-height:1.2;margin:0 0 6px;font-weight:700}
+.help-card .number a{color:var(--teal-dark);text-decoration:none;border-bottom:3px solid var(--amber)}
+.help-card p{margin:0;font-size:.95rem}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:20px 0 6px}
+.stat{background:var(--card);border:1px solid var(--line);border-top:6px solid var(--teal);border-radius:10px;padding:18px;box-shadow:var(--shadow)}
+.stat .big{font-size:2.2rem;line-height:1.05;color:var(--teal-dark);display:block;margin-bottom:6px;font-weight:700;letter-spacing:-.02em}
+.stat p{margin:0;font-size:.95rem;color:var(--muted)}
+figure{margin:24px 0;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+figure img{width:100%;height:auto;display:block;border-radius:6px}
+figcaption{font-size:.9rem;color:var(--muted);margin-top:10px}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:16px 0 20px;font-size:.96rem}
+caption{text-align:left;font-weight:650;padding:.5rem 0}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}
+th{background:var(--teal);color:#fff;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;position:sticky;top:0}
+tbody tr:nth-child(even){background:rgba(13,92,86,.04)}
+tbody tr:hover{background:rgba(232,163,61,.12)}
+tr:last-child td{border-bottom:none}
+td.rate{font-weight:700;color:var(--teal-dark);white-space:nowrap}
+.table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px}
+.use-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+.use-card h3{margin-top:0;color:var(--teal-dark)}
+.use-card ul{margin:0;padding-left:20px}
+.use-card li{margin-bottom:8px}
+.limits{background:var(--amber-soft);border:1px solid var(--amber);border-radius:var(--radius);padding:20px 24px}
+.limits h2{color:var(--ink)}
+.limits ul{margin:0;padding-left:20px}
+.limits li{margin-bottom:8px}
+footer{border-top:1px solid var(--line);margin-top:40px;padding:24px 0 44px}
+footer p{font-size:.88rem;color:var(--muted)}
+.filters{display:flex;flex-wrap:wrap;gap:.8rem;margin-block:1rem;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);position:sticky;top:0;z-index:5}
+.filters label{display:grid;gap:.25rem;font-weight:650;font-size:.85rem;color:var(--muted)}
+.filters select,.filters input,#download{font:inherit;color:var(--ink);padding:.55rem .7rem;border:1px solid #8aa19c;border-radius:.5rem;background:#fff;min-height:42px}
+#download{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:650;cursor:pointer}
+#download:hover:not(:disabled){background:var(--teal-dark)}
+#download:disabled{opacity:.55;cursor:not-allowed}
+.cta-row a+a{margin:0}
+.occupancy-trend{display:flex;align-items:flex-end;gap:3px;height:9rem;padding:8px 8px 0;background:linear-gradient(to top,transparent 0,transparent calc(100% - 1px),rgba(165,42,33,.5) calc(100% - 1px));border-bottom:1px solid #8aa19c;border-radius:8px 8px 0 0}
+.occupancy-trend[hidden]{display:none}
+.occupancy-trend span{flex:1;background:var(--teal-mid);border-radius:3px 3px 0 0;min-width:2px;transition:background .15s}
+.occupancy-trend span:hover{background:var(--amber)}
+@media (max-width:600px){
+  header{padding:30px 0 28px}
+  .help{padding:20px 16px}
+  .filters{position:static}
+  .filters label,.filters select,.filters input,#download{width:100%}
+  th,td{padding:8px 10px}
+}
+@media (prefers-color-scheme:dark){
+  :root{--ink:#e8eef0;--muted:#a9b8bf;--paper:#0f1a1e;--card:#16262b;--line:#2a3d43;--amber-soft:#2d2512;--teal-dark:#7fd1c6;--focus:#ffbf5e}
+  a{color:#7fd1c6}
+  header{background:linear-gradient(135deg,#052725,#0a403c)}
+  .help{background:var(--card)}
+  .help h2{color:#ff8f86}
+  .help-card{background:#0f1a1e}
+  .filters select,.filters input{background:#0f1a1e;color:var(--ink);border-color:#3b5259}
+  .stat .big,td.rate,h2,.use-card h3{color:#9fe0d6}
+  .help-card .number a{color:#9fe0d6}
+  figure img{background:#fff}
+  tbody tr:nth-child(even){background:rgba(255,255,255,.03)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media print{
+  header{background:#fff;color:#000;padding:10px 0}
+  header p.lede,.topnav,.cta-row,.filters{display:none}
+  body{background:#fff;color:#000}
+  .stat,figure,.use-card,.help{box-shadow:none;break-inside:avoid}
+}
 </style>
 </head>
 <body>
@@ -79,17 +122,8 @@
     <a href="index.html" class="nav-current" aria-current="page">Home</a>
     <a href="dashboard.html" class="nav-dash">Dashboard</a>
   </nav>
-  <p class="kicker">A live public information service &middot; Toronto, Ontario</p>
-  <h1>Toronto Shelter Capacity — What the Data Says, and How to Help</h1>
-  <p class="lede">Built automatically from the City of Toronto&rsquo;s daily shelter records and
-  refreshed twice a day. Toronto&rsquo;s shelter system ran at <strong>98.68% of
-  capacity</strong> across 2024–2025 — and the latest published data, below, shows whether that
-  has changed.</p>
-  <p class="lede" style="margin-top:12px"><strong>Latest night in this data:
-  2026-11-29</strong> &middot; Data refreshed: November 30, 2026 at 11:03 AM EST &middot;
-  The City publishes each night after it happens, so the newest night here is 1 day(s) old —
-  this is the freshest data that exists, not a live vacancy board.</p>
-  <p class="cta-row"><a class="cta-btn" href="dashboard.html">Open the Interactive Dashboard &rarr;</a></p>
+  <h1>Toronto Shelter Capacity</h1>
+  <p class="lede">Occupancy trends from City of Toronto open data</p>
 </div></header>
 <main class="wrap">
 
@@ -98,10 +132,8 @@
     <p class="warning"><strong>Please read this first:</strong> this page is built automatically
     from the City of Toronto&rsquo;s published daily shelter records and refreshed twice a day.
     The most recent night in the published data is <strong>2026-11-29</strong>
-    (1 day(s) before this page was refreshed — the City publishes each night after it
-    happens). These numbers describe patterns; they do <strong>not</strong> show which shelters
-    have space tonight. For tonight&rsquo;s availability, use the live services below — free,
-    and answered by people, 24 hours a day.</p>
+    (data build: November 30, 2026 at 12:30 PM EST). Historical occupancy cannot establish vacancy or eligibility tonight.
+    Call Central Intake for a referral.</p>
     <div class="help-grid">
       <div class="help-card">
         <p class="label">Toronto Central Intake — shelter referrals, 24/7</p>
@@ -121,13 +153,17 @@
     </div>
     <p class="small" style="margin-top:16px">If someone is in immediate danger or unresponsive, call <strong>911</strong>.</p>
   </div>
+<p class="cta-row"><a class="cta-btn" href="dashboard.html">Explore shelter occupancy</a>
+<a href="https://github.com/Uplike7/toronto-shelter-capacity#portfolio-evidence">Portfolio evidence</a></p>
 
   <section aria-labelledby="latest-heading">
     <h2 id="latest-heading">The latest picture — most recent 30 published nights
     (2026-10-31 to 2026-11-29)</h2>
     <div class="stats">
-      <div class="stat"><span class="big">96.42%</span>
-      <p>System-wide occupancy across the latest 30 published nights.</p></div>
+      <div class="stat"><span class="big">95.09%</span>
+      <p>Bed occupancy over the latest published nights.</p></div>
+      <div class="stat"><span class="big">99.12%</span>
+      <p>Room occupancy over the same period.</p></div>
       <div class="stat"><span class="big">59%</span>
       <p>Of program-nights in that window were at 99% occupancy or higher.</p></div>
       <div class="stat"><span class="big">0 of 30</span>
@@ -146,33 +182,33 @@
 <tr><td>Youth</td><td class="rate">92.60%</td></tr></tbody></table>
     <h3>Highest-pressure programs, latest 30 nights</h3>
     <table><thead><tr><th>Program</th><th>Sector</th><th>Average occupancy</th><th>Nights at 99%+</th></tr></thead>
-    <tbody><tr><td>CONC Men's Hotel Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
+    <tbody><tr><td>CONC Men&#x27;s Hotel Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
 <tr><td>COSTI Reception Centre CITY Program</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
 <tr><td>CONC Etobicoke Hotel Program - Mixed Adult</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
-<tr><td>Christie Ossington Men's Hostel South</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>Christie Ossington Men&#x27;s Hostel South</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
 <tr><td>Friends of Ruby - Emergency Housing</td><td>Youth</td><td class="rate">100.0%</td><td>100%</td></tr>
 <tr><td>Good Shepherd Ministries - Barrett House</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
 <tr><td>Homes First Society - Metro - Refugee Singles</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
 <tr><td>Fife House Denison Program</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
-<tr><td>SA Scarborough Hotel - Men's Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
-<tr><td>Salvation Army - Islington Seniors' Shelter Men's Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr></tbody></table>
+<tr><td>SA Scarborough Hotel - Men&#x27;s Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>Salvation Army - Islington Seniors&#x27; Shelter Men&#x27;s Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr></tbody></table>
     <p>2026 so far: the system has run at
     <strong>97.20%</strong> of capacity. The full month-by-month
     table and the interactive views are on the <a href="dashboard.html">dashboard</a>.</p>
   </section>
 
   <section aria-labelledby="data-heading">
-    <h2 id="data-heading">The deep picture — 2024–2025, verified analysis</h2>
+    <h2 id="data-heading">2024–2025 findings</h2>
     <p>This analysis covers <strong>100,337</strong> program-nights from
     <strong>January 1, 2024 to December 31, 2025 (731 nights)</strong>, across
-    198 programs. A &ldquo;program-night&rdquo; is one program on one night.</p>
+    198 programs. Each record describes one program and location for one night.</p>
     <div class="stats">
       <div class="stat"><span class="big">98.68%</span>
-      <p>Overall occupancy across two years — beds 98.24%, rooms 99.45%.
-      The system does not have occasional bad nights; it is effectively full as a permanent condition.</p></div>
+      <p>Combined capacity-unit occupancy — beds 98.24%, rooms 99.45%.
+      </p></div>
       <div class="stat"><span class="big">731 of 731</span>
       <p>Nights where system-wide occupancy was at least 95%. It reached at least 99% on
-      317 of those nights. The tightest night was 2024-08-17,
+      317 of those nights. The highest combined occupancy rate occurred on 2024-08-17,
       at 99.74%.</p></div>
       <div class="stat"><span class="big">79.26%</span>
       <p>Of all program-nights were at 99% occupancy or higher — and 78.51%
@@ -189,24 +225,18 @@
       <img src="charts/occupancy_by_sector.png" alt="Bar chart of shelter occupancy by sector, 2024–2025">
       <figcaption>Occupancy by sector, 2024–2025. Every sector runs near-full.</figcaption>
     </figure>
-    <h3>Some doors are never open</h3>
-    <p>These programs averaged 100.00% occupancy across all 731 nights of 2024–2025:</p>
-    <ul><li><strong>CONC Etobicoke Hotel Program - Mixed Adult (Mixed Adult)</strong></li>
+    <h3>Programs recorded full every night</h3>
+    <p>These programs had occupied capacity equal to actual capacity on all 731 nights of 2024–2025:</p>
+    <ul><li><strong>Scott Mission - Men&#x27;s Ministry Overnight Program (Men)</strong></li>
+<li><strong>St.Vincent De Paul - Elisa House (Women)</strong></li>
 <li><strong>Fife House Denison Program (Mixed Adult)</strong></li>
-<li><strong>Salvation Army - Gateway - Men's Hostel (Men)</strong></li>
-<li><strong>Scott Mission - Men's Ministry Overnight Program (Men)</strong></li>
-<li><strong>St. Simon's Clubbe House (Men)</strong></li>
-<li><strong>St.Vincent De Paul - Elisa House (Women)</strong></li></ul>
+<li><strong>St. Simon&#x27;s Clubbe House (Men)</strong></li></ul>
     <figure>
       <img src="charts/monthly_trend_all.png" alt="Line chart of monthly shelter occupancy from January 2024 to the latest published month">
       <figcaption>Monthly occupancy from January 2024 to the latest published month. Pressure eased
       from 99.28% in 2024 to 98.06% in 2025 — the
       current-year section above shows where it stands now.</figcaption>
     </figure>
-    <p><strong>Half the system&rsquo;s programs are effectively always full</strong> (extended
-    analysis): 92 of 186 programs with at least 30 recorded nights hit 99%+ on at least 90% of
-    their nights, and a model trained on 2024 predicted 2025 crunch nights with 91.94% accuracy —
-    because full programs stay full. Full method and findings are in the project repository.</p>
   </section>
 
   <section aria-labelledby="limits-heading"><div class="limits">
@@ -215,20 +245,21 @@
       <li><strong>Occupancy is not unmet demand.</strong> These figures measure how full existing beds and rooms are. People who were turned away, or who never tried to get in, are not counted — real need is greater than these numbers show.</li>
       <li><strong>This is published history, not a live vacancy board.</strong> The City publishes daily overnight records after each night; the newest night on this page is 2026-11-29. It cannot tell you whether any program has space tonight — call Central Intake (416-338-4766) for that.</li>
       <li><strong>Beds and rooms are different units.</strong> Most sectors are counted in beds; Families are counted mainly in rooms, and one room can house a whole family. Bed-only and room-only rates are reported alongside the combined rate so the mix is transparent.</li>
-      <li><strong>Published rates are whole percentages,</strong> so many program-nights sit at exactly 99% or 100%, and a small number are published slightly above 100% (kept as published).</li>
+      <li><strong>Occupancy uses source counts.</strong> Thresholds use unrounded counts. Above-capacity records remain visible and are counted in the data quality report.</li>
       <li><strong>The program roster changes over time</strong> — programs open, close, and split — so part of any year-to-year change may reflect capacity and roster changes, not only demand.</li>
     </ul>
   </div></section>
 
   <section aria-labelledby="about-heading">
-    <h2 id="about-heading">About this live service</h2>
+    <h2 id="about-heading">Source and methodology</h2>
+    <p><a href="data_quality.json">Data quality and source manifest</a> · <a href="monthly.csv">Download monthly aggregates</a></p>
     <p>This page is generated automatically from City of Toronto Open Data —
     <em>Daily Shelter &amp; Overnight Service Occupancy &amp; Capacity</em>
     (<a href="https://open.toronto.ca/dataset/daily-shelter-overnight-service-occupancy-capacity/">dataset page</a>) —
     by an open-source pipeline that re-fetches the newest published data and rebuilds this page
     <strong>twice every day</strong>. Latest night in this data: <strong>2026-11-29</strong>.
-    Data refreshed: <strong>November 30, 2026 at 11:03 AM EST</strong>. Built by <strong>Jhase Campbell</strong>, a Toronto
-    data analyst (NPower Canada AI + Data Analytics / IBM Data Analyst Professional Certificate) who
+    Data refreshed: <strong>November 30, 2026 at 12:30 PM EST</strong>. Built by <strong>Jhase Campbell</strong>, a Toronto
+    data analyst candidate (NPower Canada AI + Data Analytics) who
     previously worked frontline in Toronto-area shelters and support services. Independent analysis of
     public data; not published by, or affiliated with, the City of Toronto or any shelter operator.</p>
   </section>
