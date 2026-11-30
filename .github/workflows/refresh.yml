@@ -1,10 +1,24 @@
 name: Refresh live shelter data
 
 # Pulls the newest City of Toronto shelter occupancy data, rebuilds the
-# site, commits only if something actually changed, and deploys to
-# GitHub Pages. Runs twice daily plus on demand.
+# site, commits only if something actually changed, and publishes the
+# site to the gh-pages branch (GitHub Pages serves that branch).
+# Runs twice daily plus on demand.
 #   11:00 UTC = 06:00 EST / 07:00 EDT  (early morning, Toronto)
 #   17:00 UTC = 12:00 EST / 13:00 EDT  (midday, Toronto)
+#
+# NOTE on Pages enablement: the previous version used
+# actions/configure-pages with enablement: true + actions/deploy-pages.
+# That run (2026-11-30) succeeded through the data pipeline and the
+# commit-back step, then FAILED at the configure-pages step: enabling a
+# Pages site is an admin action and the Actions GITHUB_TOKEN cannot do
+# it. This version therefore deploys by pushing the built site to the
+# gh-pages branch (contents: write is enough for that), and makes one
+# best-effort API attempt to enable Pages in case the token is allowed.
+# If Pages is still not enabled, a repo admin must enable it ONCE:
+# Settings -> Pages -> Build and deployment -> Source: "Deploy from a
+# branch", Branch: gh-pages / (root). After that one-time toggle, every
+# run below keeps the live site current automatically.
 on:
   schedule:
     - cron: "0 11 * * *"
@@ -18,9 +32,8 @@ on:
       - ".github/workflows/refresh.yml"
 
 permissions:
-  contents: write   # commit the refreshed site back to main
-  pages: write      # deploy to GitHub Pages
-  id-token: write   # required by actions/deploy-pages
+  contents: write   # commit the refreshed site back to main + push gh-pages
+  pages: write      # best-effort Pages enablement attempt
 
 concurrency:
   group: refresh-live-data
@@ -29,9 +42,6 @@ concurrency:
 jobs:
   refresh-and-deploy:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
@@ -65,16 +75,28 @@ jobs:
             git push
           fi
 
-      - name: Enable GitHub Pages (GitHub Actions source)
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
+      - name: Try to enable GitHub Pages (one-time, best effort)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -s -X POST \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/pages" \
+            -d '{"build_type":"legacy","source":{"branch":"gh-pages","path":"/"}}' || true
 
-      - name: Upload the site as the Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site/
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Publish the site to the gh-pages branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf /tmp/pages && mkdir -p /tmp/pages
+          cp -r site/. /tmp/pages/
+          cd /tmp/pages
+          git init -b gh-pages
+          git config user.name "shelter-data-refresh[bot]"
+          git config user.email "actions@github.com"
+          touch .nojekyll
+          git add -A
+          git commit -m "Deploy site — latest night ${{ steps.status.outputs.latest }}"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" gh-pages
