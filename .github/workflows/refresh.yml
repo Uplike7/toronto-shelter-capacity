@@ -1,4 +1,22 @@
 name: Refresh and publish shelter data
+
+# Pulls the newest City of Toronto shelter occupancy data, runs the
+# test suite, rebuilds the site, commits the refreshed site back to
+# main, and publishes it to the gh-pages branch (GitHub Pages serves
+# that branch — this repo's Pages source is "Deploy from a branch").
+# Runs twice daily plus on demand.
+#   11:00 UTC = 06:00 EST / 07:00 EDT  (early morning, Toronto)
+#   17:00 UTC = 12:00 EST / 13:00 EDT  (midday, Toronto)
+#
+# HISTORY / why not actions/deploy-pages: the 2026-11-30 rewrite to
+# upload-pages-artifact + deploy-pages failed in the deploy job on
+# every run (2bea731, 7fa009d, 3fdcf20) — the deploy job died before
+# any step because this site's Pages source is the gh-pages branch,
+# not GitHub Actions. The gh-pages publish below is the mechanism
+# that has actually served this site since launch; restored
+# 2026-11-30 as a minimal fix, keeping the rewrite's tests, triggers
+# and schedule.
+
 on:
   schedule:
     - cron: '0 11,17 * * *'
@@ -12,13 +30,16 @@ on:
       - 'tests/**'
       - 'sql/**'
       - '.github/workflows/refresh.yml'
+
 permissions:
-  contents: read
+  contents: write   # commit the refreshed site back to main + push gh-pages
+
 concurrency:
   group: shelter-pages
   cancel-in-progress: false
+
 jobs:
-  build:
+  build-and-publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,39 +50,35 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
       - run: python fetch_and_build.py
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: site
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
-      - name: Verify the public build commit
-        env:
-          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+
+      - name: Read the latest data date for the commit message
+        id: status
         run: |
-          python - <<'PY'
-          import json, os, time, urllib.request
-          url = os.environ["PAGE_URL"].rstrip("/") + "/data_status.json"
-          expected = os.environ["GITHUB_SHA"]
-          for attempt in range(8):
-              try:
-                  with urllib.request.urlopen(f"{url}?build={expected}&attempt={attempt}", timeout=15) as response:
-                      observed = json.load(response)
-                  if observed.get("build_commit") == expected:
-                      print("Verified public snapshot", observed["latest_night_in_data"])
-                      break
-              except (OSError, ValueError) as exc:
-                  print(type(exc).__name__, str(exc))
-              time.sleep(10)
-          else:
-              raise SystemExit("Public snapshot does not match the deployed build")
-          PY
+          echo "latest=$(python -c "import json; print(json.load(open('site/data_status.json'))['latest_night_in_data'])")" >> "$GITHUB_OUTPUT"
+
+      - name: Commit the refreshed site to main (only if it changed)
+        run: |
+          git config user.name "shelter-data-refresh[bot]"
+          git config user.email "actions@github.com"
+          git add site/
+          if git diff --cached --quiet; then
+            echo "No changes in the generated site — nothing to commit."
+          else
+            git commit -m "Live data refresh — latest night ${{ steps.status.outputs.latest }}"
+            git push
+          fi
+
+      - name: Publish the site to the gh-pages branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf /tmp/pages && mkdir -p /tmp/pages
+          cp -r site/. /tmp/pages/
+          cd /tmp/pages
+          git init -b gh-pages
+          git config user.name "shelter-data-refresh[bot]"
+          git config user.email "actions@github.com"
+          touch .nojekyll
+          git add -A
+          git commit -m "Deploy site — latest night ${{ steps.status.outputs.latest }}"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" gh-pages
