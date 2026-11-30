@@ -20,6 +20,17 @@
   header .kicker{font-family:Verdana,Arial,sans-serif;font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:var(--amber);margin:0 0 12px}
   header h1{font-size:clamp(1.9rem,5vw,3rem);line-height:1.15;margin:0 0 14px;font-weight:normal}
   header p.lede{font-size:clamp(1.02rem,2.4vw,1.2rem);margin:0;max-width:46rem;color:#e9f2f0}
+  /* Top navigation + dashboard call-to-action */
+  .topnav{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 22px;font-family:Verdana,Arial,sans-serif}
+  .topnav a{color:#fff;text-decoration:none;font-size:.85rem;letter-spacing:.08em;text-transform:uppercase;padding:8px 16px;border:1px solid rgba(255,255,255,.45);border-radius:999px}
+  .topnav a:hover{border-color:var(--amber);color:var(--amber)}
+  .topnav a.nav-current{background:rgba(255,255,255,.14);border-color:#fff}
+  .topnav a.nav-dash{background:var(--amber);border-color:var(--amber);color:var(--teal-dark);font-weight:bold}
+  .topnav a.nav-dash:hover{color:var(--teal-dark);text-decoration:underline}
+  .cta-row{margin:22px 0 2px}
+  a.cta-btn{display:inline-block;background:var(--amber);color:var(--teal-dark);font-family:Verdana,Arial,sans-serif;font-weight:bold;font-size:1.05rem;text-decoration:none;padding:14px 26px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+  a.cta-btn:hover{text-decoration:underline}
+  a.cta-btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
   section{padding:36px 0 8px}
   h2{font-size:1.55rem;line-height:1.25;margin:0 0 14px;color:var(--teal-dark)}
   h3{font-size:1.12rem;margin:22px 0 6px;color:var(--ink)}
@@ -64,6 +75,10 @@
 <body>
 
 <header><div class="wrap">
+  <nav class="topnav" aria-label="Main navigation">
+    <a href="index.html" class="nav-current" aria-current="page">Home</a>
+    <a href="dashboard.html" class="nav-dash">Dashboard</a>
+  </nav>
   <p class="kicker">A live public information service &middot; Toronto, Ontario</p>
   <h1>Toronto Shelter Capacity — What the Data Says, and How to Help</h1>
   <p class="lede">Built automatically from the City of Toronto&rsquo;s daily shelter records and
@@ -71,9 +86,10 @@
   capacity</strong> across 2024–2025 — and the latest published data, below, shows whether that
   has changed.</p>
   <p class="lede" style="margin-top:12px"><strong>Latest night in this data:
-  2026-11-29</strong> &middot; Data refreshed: November 30, 2026 at 10:46 AM EST &middot;
+  2026-11-29</strong> &middot; Data refreshed: November 30, 2026 at 11:02 AM EST &middot;
   The City publishes each night after it happens, so the newest night here is 1 day(s) old —
   this is the freshest data that exists, not a live vacancy board.</p>
+  <p class="cta-row"><a class="cta-btn" href="dashboard.html">Open the Interactive Dashboard &rarr;</a></p>
 </div></header>
 <main class="wrap">
 
@@ -130,16 +146,16 @@
 <tr><td>Youth</td><td class="rate">92.60%</td></tr></tbody></table>
     <h3>Highest-pressure programs, latest 30 nights</h3>
     <table><thead><tr><th>Program</th><th>Sector</th><th>Average occupancy</th><th>Nights at 99%+</th></tr></thead>
-    <tbody><tr><td>CONC Men's Hotel Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
+    <tbody><tr><td>St.Vincent De Paul - St. Clare's Residence - Transitional Housing</td><td>Women</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>Street Haven Hotel Program</td><td>Women</td><td class="rate">100.0%</td><td>100%</td></tr>
 <tr><td>COSTI Reception Centre CITY Program</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
-<tr><td>CONC Etobicoke Hotel Program - Mixed Adult</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>Salvation Army - Islington Seniors' Shelter Men's Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
 <tr><td>Christie Ossington Men's Hostel South</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
-<tr><td>Friends of Ruby - Emergency Housing</td><td>Youth</td><td class="rate">100.0%</td><td>100%</td></tr>
-<tr><td>Good Shepherd Ministries - Barrett House</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>St. Simon's Clubbe House</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
 <tr><td>Homes First Society - Metro - Refugee Singles</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
-<tr><td>Fife House Denison Program</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
 <tr><td>SA Scarborough Hotel - Men's Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
-<tr><td>Salvation Army - Islington Seniors' Shelter Men's Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr></tbody></table>
+<tr><td>Fife House Denison Program</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>CONC Men's Hotel Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr></tbody></table>
     <p>2026 so far: the system has run at
     <strong>97.20%</strong> of capacity. The full month-by-month
     table and the interactive views are on the <a href="dashboard.html">dashboard</a>.</p>
@@ -211,7 +227,7 @@
     (<a href="https://open.toronto.ca/dataset/daily-shelter-overnight-service-occupancy-capacity/">dataset page</a>) —
     by an open-source pipeline that re-fetches the newest published data and rebuilds this page
     <strong>twice every day</strong>. Latest night in this data: <strong>2026-11-29</strong>.
-    Data refreshed: <strong>November 30, 2026 at 10:46 AM EST</strong>. Built by <strong>Jhase Campbell</strong>, a Toronto
+    Data refreshed: <strong>November 30, 2026 at 11:02 AM EST</strong>. Built by <strong>Jhase Campbell</strong>, a Toronto
     data analyst (NPower Canada AI + Data Analytics / IBM Data Analyst Professional Certificate) who
     previously worked frontline in Toronto-area shelters and support services. Independent analysis of
     public data; not published by, or affiliated with, the City of Toronto or any shelter operator.</p>

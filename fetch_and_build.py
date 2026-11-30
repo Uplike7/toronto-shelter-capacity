@@ -333,6 +333,10 @@ def build_site(df, deep, latest, refreshed_dt):
 
     body = f"""
 <header><div class="wrap">
+  <nav class="topnav" aria-label="Main navigation">
+    <a href="index.html" class="nav-current" aria-current="page">Home</a>
+    <a href="dashboard.html" class="nav-dash">Dashboard</a>
+  </nav>
   <p class="kicker">A live public information service &middot; Toronto, Ontario</p>
   <h1>Toronto Shelter Capacity — What the Data Says, and How to Help</h1>
   <p class="lede">Built automatically from the City of Toronto&rsquo;s daily shelter records and
@@ -343,6 +347,7 @@ def build_site(df, deep, latest, refreshed_dt):
   {latest['latest_date']}</strong> &middot; Data refreshed: {refreshed} &middot;
   The City publishes each night after it happens, so the newest night here is {lag} day(s) old —
   this is the freshest data that exists, not a live vacancy board.</p>
+  <p class="cta-row"><a class="cta-btn" href="dashboard.html">Open the Interactive Dashboard &rarr;</a></p>
 </div></header>
 <main class="wrap">
 {help_box(latest['latest_date'], refreshed, lag)}
