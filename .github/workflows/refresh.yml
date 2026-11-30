@@ -1,0 +1,80 @@
+name: Refresh live shelter data
+
+# Pulls the newest City of Toronto shelter occupancy data, rebuilds the
+# site, commits only if something actually changed, and deploys to
+# GitHub Pages. Runs twice daily plus on demand.
+#   11:00 UTC = 06:00 EST / 07:00 EDT  (early morning, Toronto)
+#   17:00 UTC = 12:00 EST / 13:00 EDT  (midday, Toronto)
+on:
+  schedule:
+    - cron: "0 11 * * *"
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "fetch_and_build.py"
+      - "templates/**"
+      - ".github/workflows/refresh.yml"
+
+permissions:
+  contents: write   # commit the refreshed site back to main
+  pages: write      # deploy to GitHub Pages
+  id-token: write   # required by actions/deploy-pages
+
+concurrency:
+  group: refresh-live-data
+  cancel-in-progress: false
+
+jobs:
+  refresh-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch the latest data and rebuild the site
+        run: python fetch_and_build.py
+
+      - name: Read the latest data date for the commit message
+        id: status
+        run: |
+          echo "latest=$(python -c "import json; print(json.load(open('site/data_status.json'))['latest_night_in_data'])")" >> "$GITHUB_OUTPUT"
+
+      - name: Commit the refreshed site (only if it changed)
+        run: |
+          git config user.name "shelter-data-refresh[bot]"
+          git config user.email "actions@github.com"
+          git add site/
+          if git diff --cached --quiet; then
+            echo "No changes in the generated site — nothing to commit."
+          else
+            git commit -m "Live data refresh — latest night ${{ steps.status.outputs.latest }}"
+            git push
+          fi
+
+      - name: Enable GitHub Pages (GitHub Actions source)
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload the site as the Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

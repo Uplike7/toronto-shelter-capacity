@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard — Toronto Shelter Capacity (Live Data)</title>
+<meta name="description" content="Toronto shelter capacity from City of Toronto open data — refreshed automatically twice daily. Latest published night, sector pressure, and where to get help tonight.">
+<style>:root{
+    --ink:#14202b; --muted:#4c5b68; --paper:#f7f4ee; --card:#ffffff;
+    --teal:#0d5c56; --teal-dark:#083f3b; --amber:#e8a33d; --amber-soft:#fdf0da;
+    --red:#a52a21; --line:#ddd5c6; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:Georgia,'Times New Roman',serif;color:var(--ink);background:var(--paper);line-height:1.6}
+  a{color:var(--teal-dark);text-decoration:underline;text-underline-offset:3px}
+  a:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+  .wrap{max-width:960px;margin:0 auto;padding:0 20px}
+  header{background:var(--teal-dark);color:#fff;padding:44px 0 36px}
+  header .kicker{font-family:Verdana,Arial,sans-serif;font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:var(--amber);margin:0 0 12px}
+  header h1{font-size:clamp(1.9rem,5vw,3rem);line-height:1.15;margin:0 0 14px;font-weight:normal}
+  header p.lede{font-size:clamp(1.02rem,2.4vw,1.2rem);margin:0;max-width:46rem;color:#e9f2f0}
+  section{padding:36px 0 8px}
+  h2{font-size:1.55rem;line-height:1.25;margin:0 0 14px;color:var(--teal-dark)}
+  h3{font-size:1.12rem;margin:22px 0 6px;color:var(--ink)}
+  p{margin:0 0 14px}
+  .small{font-size:.9rem;color:var(--muted)}
+  /* Help first */
+  .help{background:#fff;border:3px solid var(--red);border-radius:var(--radius);padding:26px 24px;margin-top:28px;box-shadow:0 6px 24px rgba(20,32,43,.10)}
+  .help h2{color:var(--red);margin-bottom:8px}
+  .help .warning{background:var(--amber-soft);border-left:6px solid var(--amber);padding:12px 16px;border-radius:0 8px 8px 0;margin:0 0 20px}
+  .help-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+  .help-card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px}
+  .help-card .label{font-family:Verdana,Arial,sans-serif;font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+  .help-card .number{font-size:1.55rem;line-height:1.2;margin:0 0 6px}
+  .help-card .number a{color:var(--teal-dark);text-decoration:none;border-bottom:3px solid var(--amber)}
+  .help-card p{margin:0;font-size:.95rem}
+  /* Stats */
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:20px 0 6px}
+  .stat{background:var(--card);border:1px solid var(--line);border-top:6px solid var(--teal);border-radius:10px;padding:18px}
+  .stat .big{font-size:2.1rem;line-height:1.05;color:var(--teal-dark);display:block;margin-bottom:6px}
+  .stat p{margin:0;font-size:.95rem}
+  figure{margin:24px 0;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  figure img{width:100%;height:auto;display:block;border-radius:6px}
+  figcaption{font-size:.9rem;color:var(--muted);margin-top:10px}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:16px 0 20px;font-size:.98rem}
+  th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}
+  th{background:var(--teal);color:#fff;font-family:Verdana,Arial,sans-serif;font-size:.82rem;letter-spacing:.06em;text-transform:uppercase}
+  tr:last-child td{border-bottom:none}
+  td.rate{font-weight:bold;color:var(--teal-dark);white-space:nowrap}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px}
+  .use-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .use-card h3{margin-top:0;color:var(--teal-dark)}
+  .use-card ul{margin:0;padding-left:20px}
+  .use-card li{margin-bottom:8px}
+  .limits{background:var(--amber-soft);border:1px solid var(--amber);border-radius:var(--radius);padding:20px 24px}
+  .limits h2{color:var(--ink)}
+  .limits ul{margin:0;padding-left:20px}
+  .limits li{margin-bottom:8px}
+  footer{border-top:1px solid var(--line);margin-top:40px;padding:24px 0 44px}
+  footer p{font-size:.88rem;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header><div class="wrap">
+  <p class="kicker">Dashboard &middot; Toronto Shelter Capacity</p>
+  <h1>Shelter capacity dashboard</h1>
+  <p class="lede"><strong>Latest night in this data: 2026-11-29</strong> &middot;
+  Data refreshed: November 30, 2026 at 10:42 AM EST &middot; <a href="index.html" style="color:#e8a33d">Back to the main page &amp; help numbers</a></p>
+</div></header>
+<main class="wrap">
+  <section>
+    <h2>Monthly occupancy — every month on file</h2>
+    <figure><img src="charts/monthly_trend_all.png" alt="Monthly occupancy trend chart"></figure>
+    <table><thead><tr><th>Month</th><th>Occupancy</th><th>Program-nights</th><th>At 99%+</th></tr></thead>
+    <tbody><tr><td>2024-01</td><td class="rate">99.13%</td><td>4,166</td><td>79.5%</td></tr>
+<tr><td>2024-02</td><td class="rate">99.25%</td><td>3,876</td><td>81.0%</td></tr>
+<tr><td>2024-03</td><td class="rate">99.27%</td><td>4,234</td><td>84.5%</td></tr>
+<tr><td>2024-04</td><td class="rate">99.36%</td><td>4,038</td><td>86.0%</td></tr>
+<tr><td>2024-05</td><td class="rate">99.57%</td><td>4,133</td><td>87.4%</td></tr>
+<tr><td>2024-06</td><td class="rate">99.39%</td><td>3,925</td><td>85.0%</td></tr>
+<tr><td>2024-07</td><td class="rate">99.55%</td><td>4,044</td><td>88.0%</td></tr>
+<tr><td>2024-08</td><td class="rate">99.61%</td><td>4,039</td><td>89.4%</td></tr>
+<tr><td>2024-09</td><td class="rate">99.56%</td><td>3,908</td><td>87.6%</td></tr>
+<tr><td>2024-10</td><td class="rate">99.45%</td><td>4,079</td><td>86.7%</td></tr>
+<tr><td>2024-11</td><td class="rate">99.15%</td><td>3,992</td><td>82.4%</td></tr>
+<tr><td>2024-12</td><td class="rate">98.16%</td><td>4,360</td><td>73.9%</td></tr>
+<tr><td>2025-01</td><td class="rate">98.23%</td><td>4,685</td><td>75.6%</td></tr>
+<tr><td>2025-02</td><td class="rate">98.00%</td><td>4,295</td><td>73.0%</td></tr>
+<tr><td>2025-03</td><td class="rate">97.89%</td><td>4,486</td><td>71.4%</td></tr>
+<tr><td>2025-04</td><td class="rate">98.47%</td><td>4,173</td><td>78.8%</td></tr>
+<tr><td>2025-05</td><td class="rate">98.60%</td><td>4,196</td><td>79.9%</td></tr>
+<tr><td>2025-06</td><td class="rate">98.03%</td><td>4,163</td><td>76.0%</td></tr>
+<tr><td>2025-07</td><td class="rate">97.68%</td><td>4,480</td><td>72.1%</td></tr>
+<tr><td>2025-08</td><td class="rate">98.16%</td><td>4,358</td><td>74.4%</td></tr>
+<tr><td>2025-09</td><td class="rate">98.44%</td><td>3,959</td><td>77.2%</td></tr>
+<tr><td>2025-10</td><td class="rate">98.57%</td><td>4,091</td><td>78.7%</td></tr>
+<tr><td>2025-11</td><td class="rate">97.44%</td><td>4,127</td><td>73.2%</td></tr>
+<tr><td>2025-12</td><td class="rate">97.18%</td><td>4,530</td><td>65.7%</td></tr>
+<tr><td>2026-01</td><td class="rate">97.15%</td><td>4,724</td><td>66.0%</td></tr>
+<tr><td>2026-02</td><td class="rate">97.19%</td><td>4,365</td><td>66.0%</td></tr>
+<tr><td>2026-03</td><td class="rate">96.64%</td><td>4,464</td><td>65.0%</td></tr>
+<tr><td>2026-04</td><td class="rate">96.77%</td><td>4,069</td><td>70.0%</td></tr>
+<tr><td>2026-05</td><td class="rate">97.82%</td><td>3,984</td><td>69.2%</td></tr>
+<tr><td>2026-06</td><td class="rate">97.69%</td><td>3,776</td><td>68.8%</td></tr>
+<tr><td>2026-07</td><td class="rate">97.25%</td><td>4,122</td><td>67.3%</td></tr>
+<tr><td>2026-08</td><td class="rate">97.57%</td><td>3,817</td><td>68.6%</td></tr>
+<tr><td>2026-09</td><td class="rate">97.57%</td><td>3,684</td><td>68.7%</td></tr>
+<tr><td>2026-10</td><td class="rate">97.25%</td><td>3,807</td><td>67.6%</td></tr>
+<tr><td>2026-11</td><td class="rate">96.39%</td><td>3,748</td><td>59.3%</td></tr></tbody></table>
+  </section>
+  <section>
+    <h2>2026 month by month</h2>
+    <table><thead><tr><th>Month</th><th>Occupancy</th><th>Program-nights</th><th>At 99%+</th></tr></thead>
+    <tbody><tr><td>2026-01</td><td class="rate">97.15%</td><td>4,724</td><td>66.0%</td></tr>
+<tr><td>2026-02</td><td class="rate">97.19%</td><td>4,365</td><td>66.0%</td></tr>
+<tr><td>2026-03</td><td class="rate">96.64%</td><td>4,464</td><td>65.0%</td></tr>
+<tr><td>2026-04</td><td class="rate">96.77%</td><td>4,069</td><td>70.0%</td></tr>
+<tr><td>2026-05</td><td class="rate">97.82%</td><td>3,984</td><td>69.2%</td></tr>
+<tr><td>2026-06</td><td class="rate">97.69%</td><td>3,776</td><td>68.8%</td></tr>
+<tr><td>2026-07</td><td class="rate">97.25%</td><td>4,122</td><td>67.3%</td></tr>
+<tr><td>2026-08</td><td class="rate">97.57%</td><td>3,817</td><td>68.6%</td></tr>
+<tr><td>2026-09</td><td class="rate">97.57%</td><td>3,684</td><td>68.7%</td></tr>
+<tr><td>2026-10</td><td class="rate">97.25%</td><td>3,807</td><td>67.6%</td></tr>
+<tr><td>2026-11</td><td class="rate">96.39%</td><td>3,748</td><td>59.3%</td></tr></tbody></table>
+  </section>
+  <section>
+    <h2>Latest 30 published nights</h2>
+    <figure><img src="charts/latest_30_nights.png" alt="Daily occupancy for the latest 30 published nights"></figure>
+    <h3>By sector</h3>
+    <table><thead><tr><th>Sector</th><th>Occupancy</th></tr></thead><tbody><tr><td>Mixed Adult</td><td class="rate">98.56%</td></tr>
+<tr><td>Families</td><td class="rate">97.86%</td></tr>
+<tr><td>Women</td><td class="rate">96.79%</td></tr>
+<tr><td>Men</td><td class="rate">94.58%</td></tr>
+<tr><td>Youth</td><td class="rate">92.60%</td></tr></tbody></table>
+    <h3>Highest-pressure programs</h3>
+    <table><thead><tr><th>Program</th><th>Sector</th><th>Average occupancy</th><th>Nights at 99%+</th></tr></thead>
+    <tbody><tr><td>St.Vincent De Paul - St. Clare's Residence - Transitional Housing</td><td>Women</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>Street Haven Hotel Program</td><td>Women</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>COSTI Reception Centre CITY Program</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>Salvation Army - Islington Seniors' Shelter Men's Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>Christie Ossington Men's Hostel South</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>St. Simon's Clubbe House</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>Homes First Society - Metro - Refugee Singles</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>SA Scarborough Hotel - Men's Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>Fife House Denison Program</td><td>Mixed Adult</td><td class="rate">100.0%</td><td>100%</td></tr>
+<tr><td>CONC Men's Hotel Program</td><td>Men</td><td class="rate">100.0%</td><td>100%</td></tr></tbody></table>
+  </section>
+  <section>
+    <h2>2024–2025 deep dive — by sector</h2>
+    <figure><img src="charts/occupancy_by_sector.png" alt="Occupancy by sector 2024-2025"></figure>
+    <table><thead><tr><th>Sector</th><th>Occupancy</th></tr></thead><tbody><tr><td>Women</td><td class="rate">99.35%</td></tr>
+<tr><td>Families</td><td class="rate">99.22%</td></tr>
+<tr><td>Men</td><td class="rate">98.76%</td></tr>
+<tr><td>Mixed Adult</td><td class="rate">98.67%</td></tr>
+<tr><td>Youth</td><td class="rate">96.93%</td></tr></tbody></table>
+  </section>
+  <section><div class="limits">
+    <h2>Before you quote a number</h2>
+    <ul>
+      <li>Published occupancy is <strong>not</strong> live bed availability and <strong>not</strong> unmet demand — people turned away are not in this data. For a bed tonight: Central Intake <strong>416-338-4766</strong> / <strong>1-877-338-3398</strong>, or 211 / 311.</li>
+      <li>Newest night in this data: <strong>2026-11-29</strong> (1 day(s) old at refresh). The City publishes daily records after each night — that lag is the dataset&rsquo;s, not this page&rsquo;s.</li>
+    </ul>
+  </div></section>
+</main>
+<footer><div class="wrap"><p>Source: City of Toronto Open Data — Daily Shelter &amp; Overnight Service Occupancy &amp; Capacity. Refreshed automatically twice daily. Independent analysis; not affiliated with the City of Toronto.</p></div></footer>
+
+</body>
+</html>
