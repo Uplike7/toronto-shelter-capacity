@@ -1,8 +1,8 @@
 {
   "first_night": "2024-01-01",
-  "latest_night": "2026-11-30",
-  "raw_rows": 145030,
-  "included_rows": 145030,
+  "latest_night": "2026-12-01",
+  "raw_rows": 145162,
+  "included_rows": 145162,
   "excluded_or_duplicate_rows": 0,
   "over_capacity_rows": 8,
   "sources": [
@@ -19,7 +19,7 @@
     {
       "file": "shelter_current.csv",
       "url": "https://ckan0.cf.opendata.inter.prod-toronto.ca/datastore/dump/42714176-4f05-44e6-b157-2b57f29b856a",
-      "sha256": "4782d9323bf194996a08956ae927441342aefdb21c2dc682c515f78c840bfcfe"
+      "sha256": "b0e798b678c8d6298ecbdcd5267884c3c675e522c8675cd1a685f24bee2c37a4"
     }
   ]
 }
